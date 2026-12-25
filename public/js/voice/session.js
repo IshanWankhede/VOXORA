@@ -9,6 +9,20 @@
   const AGENT_JOIN_TIMEOUT_MS = 18000;
   const USER_SPEAKING_THRESHOLD = 0.09;
   const AI_SPEAKING_THRESHOLD = 0.03;
+  const PLAYBACK_STALL_THRESHOLD = 0.005;
+  const PLAYBACK_STALL_MS = 300;
+  const IS_AUDIO_DIAG_ENABLED =
+    window.location.hostname === 'localhost' ||
+    window.location.hostname === '127.0.0.1' ||
+    window.location.search.includes('debugAudio=1');
+
+  function logAudioDiag(label, data) {
+    if (!IS_AUDIO_DIAG_ENABLED || typeof console === 'undefined') {
+      return;
+    }
+    // eslint-disable-next-line no-console
+    console.debug(`[VOXORA Audio] ${label}`, data);
+  }
 
   const ui = window.DocuCallVoiceUI.createVoiceUI();
   const media = window.DocuCallVoiceMedia;
@@ -28,11 +42,20 @@
   let isMuted = false;
   let timerHandle = null;
   let agentJoinTimer = null;
+  let statsTimer = null;
   let elapsedSeconds = 0;
   let ending = false;
   let remoteAgentState = '';
   let previewCharacter = null;
   let liveCharacter = null;
+  let audioDiag = {
+    connectStartedAt: 0,
+    firstAudioAt: 0,
+    stallCount: 0,
+    stallTotalMs: 0,
+    currentStallStart: 0,
+    hasPlayedAudioInTurn: false,
+  };
 
   function getCsrfToken() {
     const meta = document.querySelector('meta[name="csrf-token"]');
@@ -73,13 +96,42 @@
     const aiSample = aiAnalyzer ? aiAnalyzer.sampleLevel(9) : { level: 0, bars: [] };
     const micSample = micAnalyzer ? micAnalyzer.sampleLevel(9) : { level: 0, bars: [] };
 
+    const isAiPlayingAudio = aiSample.level > AI_SPEAKING_THRESHOLD;
+    if (remoteAgentState === 'speaking') {
+      if (isAiPlayingAudio) {
+        if (!audioDiag.firstAudioAt && audioDiag.connectStartedAt) {
+          audioDiag.firstAudioAt = performance.now();
+          logAudioDiag('First playable audio', {
+            ms: Math.round(audioDiag.firstAudioAt - audioDiag.connectStartedAt),
+          });
+        }
+        if (audioDiag.currentStallStart > 0) {
+          const stallMs = performance.now() - audioDiag.currentStallStart;
+          if (stallMs >= PLAYBACK_STALL_MS) {
+            audioDiag.stallCount += 1;
+            audioDiag.stallTotalMs += stallMs;
+          }
+          audioDiag.currentStallStart = 0;
+        }
+        audioDiag.hasPlayedAudioInTurn = true;
+      } else if (audioDiag.hasPlayedAudioInTurn && aiSample.level < PLAYBACK_STALL_THRESHOLD) {
+        if (audioDiag.currentStallStart === 0) {
+          audioDiag.currentStallStart = performance.now();
+        }
+      }
+    } else {
+      audioDiag.hasPlayedAudioInTurn = false;
+      audioDiag.currentStallStart = 0;
+    }
+
     if (liveCharacter) {
-      liveCharacter.setAiAudioLevel(aiSample.level);
+      // Gate AI mouth animation strictly on real audio playback level
+      liveCharacter.setAiAudioLevel(isAiPlayingAudio ? aiSample.level : 0);
       liveCharacter.setUserAudioLevel(isMuted ? 0 : micSample.level);
     }
 
-    // Drive real waveform bars from whichever stream is active
-    if (state === 'speaking' || aiSample.level > AI_SPEAKING_THRESHOLD) {
+    // Drive real waveform bars from whichever stream is actively playing
+    if (isAiPlayingAudio) {
       ui.updateWaveform(aiSample.bars, 'speaking');
     } else if (!isMuted && (state === 'user_speaking' || micSample.level > USER_SPEAKING_THRESHOLD)) {
       ui.updateWaveform(micSample.bars, 'user_speaking');
@@ -159,6 +211,10 @@
     if (agentJoinTimer) {
       window.clearTimeout(agentJoinTimer);
       agentJoinTimer = null;
+    }
+    if (statsTimer) {
+      window.clearInterval(statsTimer);
+      statsTimer = null;
     }
   }
 
@@ -337,9 +393,25 @@
       if (track.kind !== Track.Kind.Audio || !ui.audioContainer) {
         return;
       }
+      if (track.sid) {
+        ui.audioContainer
+          .querySelectorAll(`audio[data-track-sid="${CSS.escape(track.sid)}"]`)
+          .forEach((existing) => {
+            try {
+              existing.pause();
+              existing.srcObject = null;
+              existing.remove();
+            } catch {
+              // Ignore cleanup errors
+            }
+          });
+      }
       const el = track.attach();
       el.autoplay = true;
       el.playsInline = true;
+      if (track.sid) {
+        el.setAttribute('data-track-sid', track.sid);
+      }
       ui.audioContainer.appendChild(el);
 
       if (aiAnalyzer && track.mediaStream) {
@@ -379,6 +451,35 @@
       }
     });
 
+    activeRoom.on(RoomEvent.DataReceived, (payload, _participant, _kind, topic) => {
+      if (topic !== 'voxora:voice_state') {
+        return;
+      }
+      try {
+        const msg = JSON.parse(new TextDecoder().decode(payload));
+        if (msg && msg.state === 'interrupted') {
+          remoteAgentState = 'listening';
+          if (liveCharacter) {
+            liveCharacter.setAiAudioLevel(0);
+          }
+          applyState('interrupted', 'Interrupted');
+        } else if (msg && msg.state === 'false_interruption_resumed' && msg.resumed) {
+          remoteAgentState = 'speaking';
+          applyState('speaking', 'Speaking');
+        }
+      } catch {
+        // Ignore malformed data packets
+      }
+    });
+
+    if (RoomEvent.ConnectionQualityChanged) {
+      activeRoom.on(RoomEvent.ConnectionQualityChanged, (quality, participant) => {
+        if (participant && participant.isLocal) {
+          logAudioDiag('Connection quality', { quality });
+        }
+      });
+    }
+
     activeRoom.on(RoomEvent.AudioPlaybackStatusChanged, () => {
       if (ui.enableAudioBtn) {
         ui.enableAudioBtn.hidden = Boolean(activeRoom.canPlaybackAudio);
@@ -414,20 +515,69 @@
       });
     }
 
+    audioDiag = {
+      connectStartedAt: performance.now(),
+      firstAudioAt: 0,
+      stallCount: 0,
+      stallTotalMs: 0,
+      currentStallStart: 0,
+      hasPlayedAudioInTurn: false,
+    };
+
     await activeRoom.connect(livekitUrl, token);
 
     if (ui.enableAudioBtn && !activeRoom.canPlaybackAudio) {
       ui.enableAudioBtn.hidden = false;
     }
 
-    const selectedMic = ui.micSelect ? ui.micSelect.value : '';
-    await activeRoom.localParticipant.setMicrophoneEnabled(
-      true,
-      selectedMic ? { deviceId: selectedMic } : undefined
-    );
+    // Stop probe stream before LiveKit opens the managed mic track to avoid duplicate mic capture
+    media.stopStream(localProbeStream);
+    localProbeStream = null;
 
-    if (micAnalyzer && localProbeStream) {
-      micAnalyzer.attachStream(localProbeStream);
+    const selectedMic = ui.micSelect ? ui.micSelect.value : '';
+    const captureOpts = {
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
+    };
+    if (selectedMic) {
+      captureOpts.deviceId = selectedMic;
+    }
+    await activeRoom.localParticipant.setMicrophoneEnabled(true, captureOpts);
+
+    if (micAnalyzer && typeof activeRoom.localParticipant.getTrackPublication === 'function') {
+      const micPub = activeRoom.localParticipant.getTrackPublication(Track.Source.Microphone);
+      const mediaTrack = micPub && micPub.track && micPub.track.mediaStreamTrack;
+      if (mediaTrack) {
+        micAnalyzer.attachStream(new MediaStream([mediaTrack]));
+      }
+    }
+
+    if (IS_AUDIO_DIAG_ENABLED) {
+      statsTimer = window.setInterval(async () => {
+        if (!room || !room.engine || !room.engine.pcManager || !room.engine.pcManager.subscriber) {
+          return;
+        }
+        try {
+          const pc = room.engine.pcManager.subscriber.pc;
+          if (!pc || typeof pc.getStats !== 'function') {
+            return;
+          }
+          const report = await pc.getStats();
+          report.forEach((stat) => {
+            if (stat.type === 'inbound-rtp' && stat.kind === 'audio') {
+              logAudioDiag('WebRTC stats', {
+                jitterMs: typeof stat.jitter === 'number' ? Math.round(stat.jitter * 1000) : undefined,
+                packetsLost: stat.packetsLost,
+                stallCount: audioDiag.stallCount,
+                stallTotalMs: Math.round(audioDiag.stallTotalMs),
+              });
+            }
+          });
+        } catch {
+          // Ignore stats errors
+        }
+      }, 10000);
     }
 
     ui.renderDocChips(docNames);
