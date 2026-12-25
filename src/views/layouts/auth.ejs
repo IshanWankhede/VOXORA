@@ -2,14 +2,82 @@
 <html lang="en">
   <head>
     <%- include('../partials/head', { title }) %>
+    <link rel="stylesheet" href="/css/auth.css" />
   </head>
   <body data-page-view="<%= pageView %>">
     <%- include('../partials/intro') %>
-    <%- include('../partials/atmosphere') %>
     <a href="#main-content" class="skip-link">Skip to main content</a>
-    <main id="main-content" class="auth-shell" tabindex="-1">
-      <%- include('../pages/' + pageView) %>
-    </main>
+
+    <div class="auth-viewport">
+      <%
+        const isRecovery = pageView === 'forgot-password' || pageView === 'reset-password';
+        const isVerify = pageView === 'verify-email';
+        const showcaseHeading = isRecovery
+          ? 'Recover Your Access'
+          : isVerify
+            ? 'Verify Your Identity'
+            : pageView === 'login'
+              ? 'Welcome Back'
+              : 'Get Started with Us';
+        const showcaseSub = isRecovery
+          ? 'Complete these quick steps to secure your VOXORA account.'
+          : 'Complete these easy steps to activate your document voice intelligence.';
+        const steps = isRecovery
+          ? [
+              { num: 1, label: 'Request a reset link', active: pageView === 'forgot-password' },
+              { num: 2, label: 'Open your verification email', active: false },
+              { num: 3, label: 'Set your new password', active: pageView === 'reset-password' },
+            ]
+          : [
+              { num: 1, label: pageView === 'login' ? 'Sign in to your account' : 'Sign up your account', active: pageView === 'register' || pageView === 'login' },
+              { num: 2, label: 'Verify your email address', active: pageView === 'verify-email' },
+              { num: 3, label: 'Upload & talk to documents', active: false },
+            ];
+      %>
+
+      <aside class="auth-showcase" aria-label="VOXORA Onboarding">
+        <div class="auth-showcase-glow" aria-hidden="true"></div>
+        <div class="auth-companion-wrap" aria-hidden="true">
+          <div id="auth-companion-canvas" class="auth-companion-canvas"></div>
+        </div>
+
+        <div class="auth-showcase-content">
+          <div class="auth-showcase-brand">
+            <svg class="brand-mark" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" aria-hidden="true">
+              <path d="M10 15C17 15 21.5 29 32 49" />
+              <path d="M54 15C47 15 42.5 29 32 49" />
+              <circle cx="32" cy="52" r="2.6" fill="currentColor" stroke="none" />
+            </svg>
+            <span>VOXORA</span>
+          </div>
+
+          <h1 class="auth-showcase-title"><%= showcaseHeading %></h1>
+          <p class="auth-showcase-subtitle"><%= showcaseSub %></p>
+
+          <div class="auth-steps">
+            <% steps.forEach((step) => { %>
+              <div class="auth-step<%= step.active ? ' is-active' : '' %>">
+                <span class="auth-step-num"><%= step.num %></span>
+                <span><%= step.label %></span>
+              </div>
+            <% }) %>
+          </div>
+        </div>
+      </aside>
+
+      <main id="main-content" class="auth-stage" tabindex="-1">
+        <div class="auth-theme-corner">
+          <button id="theme-toggle-btn" type="button" class="theme-toggle" aria-label="Switch theme" title="Switch theme">
+            ◐
+          </button>
+        </div>
+
+        <%- include('../pages/' + pageView) %>
+      </main>
+    </div>
+
+    <script type="module" src="/js/auth-companion.js"></script>
+    <script src="/js/auth-stage.js" defer></script>
     <%- include('../partials/scripts') %>
   </body>
 </html>

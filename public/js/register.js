@@ -46,9 +46,16 @@
     confirmInput.addEventListener('input', updateRequirements);
   }
 
+  function emitState(state) {
+    if (window.VoxoraAuthStage && typeof window.VoxoraAuthStage.emitAuthState === 'function') {
+      window.VoxoraAuthStage.emitAuthState(state);
+    }
+  }
+
   function showError(message) {
     errorEl.textContent = message;
     errorEl.hidden = false;
+    emitState('error');
   }
 
   form.addEventListener('submit', async (event) => {
@@ -85,6 +92,7 @@
     }
 
     submitBtn.disabled = true;
+    emitState('submitting');
 
     try {
       const response = await fetch('/api/v1/auth/register', {
@@ -103,6 +111,7 @@
       });
 
       if (response.ok) {
+        emitState('success');
         let target = '/?welcome=1';
         try {
           const payload = await response.json();

@@ -24,15 +24,23 @@
     });
   });
 
+  function emitState(state) {
+    if (window.VoxoraAuthStage && typeof window.VoxoraAuthStage.emitAuthState === 'function') {
+      window.VoxoraAuthStage.emitAuthState(state);
+    }
+  }
+
   function showError(message) {
     errorEl.textContent = message;
     errorEl.hidden = false;
+    emitState('error');
   }
 
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     errorEl.hidden = true;
     submitBtn.disabled = true;
+    emitState('submitting');
 
     const email = String(form.elements.email.value || '').trim();
     const password = String(form.elements.password.value || '');
@@ -53,6 +61,7 @@
       });
 
       if (response.ok) {
+        emitState('success');
         let target = '/';
         try {
           const payload = await response.json();

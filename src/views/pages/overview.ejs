@@ -1,77 +1,106 @@
-<section class="stack-lg" aria-labelledby="overview-heading">
-  <% if (typeof welcomeCreated !== 'undefined' && welcomeCreated) { %>
-    <p class="notice" role="status">Welcome to VOXORA. Your account is ready — upload a document to start your first voice session.</p>
-  <% } %>
-  <% if (typeof isEmailVerified !== 'undefined' && !isEmailVerified) { %>
-    <div class="notice notice-warn stack-sm" role="status">
-      <p>Your email address is not verified yet. Please verify your email before starting a voice session.</p>
-      <% if (typeof emailConfigured !== 'undefined' && emailConfigured) { %>
-        <div class="cluster">
-          <button id="resend-verification-btn" type="button" class="btn btn-secondary">Resend verification email</button>
-        </div>
-        <p id="resend-verification-status" class="notice" role="status" hidden></p>
-        <script src="/js/resend-verification.js" defer></script>
-      <% } %>
-    </div>
-  <% } %>
-  <div class="page-header">
-    <div>
-      <p class="eyebrow">Control room &middot; LiveKit WebRTC</p>
-      <h1 id="overview-heading" class="display-hero" data-reveal="lines">
-        <span class="editorial-line"><span class="editorial-line-inner">Your documents.</span></span>
-        <span class="editorial-line display-offset"><span class="editorial-line-inner">Now they <span class="display-accent">speak.</span></span></span>
-      </h1>
-      <p class="page-subtitle">Real-time document intelligence and browser-based multilingual voice sessions.</p>
-    </div>
-    <div class="cluster">
-      <a href="/documents/upload" class="btn btn-secondary">Upload document</a>
-      <a href="/voice" class="btn btn-primary" data-cursor="interactive" data-cursor-label="OPEN">Start conversation</a>
-    </div>
-  </div>
+<link rel="stylesheet" href="/css/overview.css" />
 
-  <div class="grid-auto" aria-label="Summary">
-    <article class="card card-interactive">
-      <p class="metric-label">Ready documents</p>
-      <p class="metric-value"><%= analytics.readyDocuments %></p>
-    </article>
-    <article class="card card-interactive">
-      <p class="metric-label">Processing</p>
-      <p class="metric-value"><%= analytics.processingDocuments %></p>
-    </article>
-    <article class="card card-interactive">
-      <p class="metric-label">Voice sessions</p>
-      <p class="metric-value"><%= analytics.totalSessions %></p>
-    </article>
-    <article class="card card-interactive">
-      <p class="metric-label">Total minutes</p>
-      <p class="metric-value"><%= analytics.totalMinutes %></p>
-    </article>
-  </div>
-
-  <section class="card stack-md" aria-labelledby="daily-sessions-heading">
-    <div class="cluster cluster-between">
-      <h2 id="daily-sessions-heading" class="heading-flush" data-reveal="words">Sessions (last 14 days)</h2>
-      <span class="badge mono">live data</span>
-    </div>
-    <% if (analytics.sessionsPerDay && analytics.sessionsPerDay.length > 0) { %>
-      <div class="cluster">
-        <% analytics.sessionsPerDay.forEach((day) => { %>
-          <span class="badge"><%= day.date.slice(5) %>: <%= day.count %></span>
-        <% }) %>
-      </div>
-    <% } else { %>
-      <%- include('../partials/empty', {
-        heading: 'No sessions yet',
-        message: 'Start a voice session to see daily activity here.',
-        actionHref: '/voice',
-        actionLabel: 'Open Voice Assistant'
-      }) %>
+<% if ((typeof welcomeCreated !== 'undefined' && welcomeCreated) || (typeof isEmailVerified !== 'undefined' && !isEmailVerified)) { %>
+  <div class="ov-notices">
+    <% if (typeof welcomeCreated !== 'undefined' && welcomeCreated) { %>
+      <p class="ov-notice" role="status">Welcome to VOXORA. Your account is ready — upload a document to start your first voice session.</p>
     <% } %>
-  </section>
+    <% if (typeof isEmailVerified !== 'undefined' && !isEmailVerified) { %>
+      <div class="ov-notice" role="status">
+        <p>Your email address is not verified yet. Please verify your email before starting a voice session.</p>
+        <% if (typeof emailConfigured !== 'undefined' && emailConfigured) { %>
+          <button id="resend-verification-btn" type="button" class="ov-btn-outline">Resend verification email</button>
+          <p id="resend-verification-status" class="ov-notice" role="status" hidden></p>
+          <script src="/js/resend-verification.js" defer></script>
+        <% } %>
+      </div>
+    <% } %>
+  </div>
+<% } %>
 
-  <div class="editorial-divider" aria-hidden="true"></div>
+<section class="ov-stage" id="ov-stage" aria-labelledby="ov-heading">
+  <!-- Layer 1: Soft white-grey radial light -->
+  <div class="ov-light" id="ov-light" aria-hidden="true"></div>
 
-  <p class="editorial-statement" data-parallax="display">
-    Grounded answers. <span class="editorial-statement-muted">English, Hindi, Marathi.</span>
-  </p>
+  <!-- Layer 2: Edge-to-edge VOXORA wordmark -->
+  <div class="ov-wordmark-wrap" aria-hidden="true">
+    <div class="ov-wordmark" id="ov-wordmark">VOXORA</div>
+  </div>
+
+  <!-- Layer 3: Central 3D model extending to bottom behind dock with fade + progressive blur -->
+  <div class="ov-model-stage" id="ov-model-stage">
+    <div class="ov-hover-ring" id="ov-hover-ring" aria-hidden="true"></div>
+    <div id="ov-model-canvas" class="ov-model-canvas" role="img" aria-label="VOXORA 3D voice companion">
+      <div class="ov-model-poster" aria-hidden="true">
+        <svg width="48" height="48" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round">
+          <path d="M10 15C17 15 21.5 29 32 49" />
+          <path d="M54 15C47 15 42.5 29 32 49" />
+          <circle cx="32" cy="52" r="2.6" fill="currentColor" stroke="none" />
+        </svg>
+        <span>3D preview unavailable</span>
+      </div>
+    </div>
+    <div class="ov-model-bottom-blur" aria-hidden="true"></div>
+  </div>
+
+  <!-- Layer 4: Perimeter content -->
+  <div class="ov-overlay">
+    <h1 id="ov-heading" class="ov-h1-group">
+      <span class="ov-corner-tl ov-anim-text">Ask your documents</span>
+      <span class="ov-corner-br ov-anim-text">out loud.</span>
+    </h1>
+
+    <div class="ov-corner-bl ov-anim-text">
+      <p class="ov-lead">Upload PDF, DOCX, or TXT files and hold grounded voice conversations in English, Hindi, or Marathi.</p>
+      <div class="ov-actions">
+        <a href="/voice" id="ov-start-voice" class="ov-btn-solid">Start conversation</a>
+        <a href="/documents/upload" class="ov-btn-outline">Upload document</a>
+      </div>
+    </div>
+
+    <div class="ov-metrics" aria-label="Library summary">
+      <div class="ov-metric ov-metric-left ov-metric-1">
+        <div class="ov-metric-body">
+          <span class="ov-metric-num" data-count="<%= analytics.readyDocuments %>"><%= analytics.readyDocuments %></span>
+          <span class="ov-metric-label">Ready documents</span>
+          <% if (analytics.readyDocuments === 0) { %>
+            <a href="/documents/upload" class="ov-metric-hint">Upload your first document</a>
+          <% } %>
+        </div>
+        <span class="ov-metric-line" aria-hidden="true"></span>
+      </div>
+
+      <div class="ov-metric ov-metric-left ov-metric-2">
+        <div class="ov-metric-body">
+          <span class="ov-metric-num" data-count="<%= analytics.processingDocuments %>"><%= analytics.processingDocuments %></span>
+          <span class="ov-metric-label">Processing</span>
+        </div>
+        <span class="ov-metric-line" aria-hidden="true"></span>
+      </div>
+
+      <div class="ov-metric ov-metric-right ov-metric-3">
+        <div class="ov-metric-body">
+          <span class="ov-metric-num" data-count="<%= analytics.totalSessions %>"><%= analytics.totalSessions %></span>
+          <span class="ov-metric-label">Voice sessions</span>
+          <% if (analytics.totalSessions === 0) { %>
+            <a href="/voice" class="ov-metric-hint">Start your first session</a>
+          <% } %>
+        </div>
+        <span class="ov-metric-line" aria-hidden="true"></span>
+      </div>
+
+      <div class="ov-metric ov-metric-right ov-metric-4">
+        <div class="ov-metric-body">
+          <span class="ov-metric-num" data-count="<%= analytics.totalMinutes %>"><%= analytics.totalMinutes %></span>
+          <span class="ov-metric-label">Total minutes</span>
+        </div>
+        <span class="ov-metric-line" aria-hidden="true"></span>
+      </div>
+    </div>
+  </div>
 </section>
+
+<script src="/js/three/character-data.js" defer></script>
+<script src="/js/three/character-state-manager.js" defer></script>
+<script type="module" src="/js/three/character-bridge.js"></script>
+<script src="/js/overview.js" defer></script>

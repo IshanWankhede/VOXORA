@@ -10,6 +10,12 @@
     return;
   }
 
+  function emitState(state) {
+    if (window.VoxoraAuthStage && typeof window.VoxoraAuthStage.emitAuthState === 'function') {
+      window.VoxoraAuthStage.emitAuthState(state);
+    }
+  }
+
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     errorEl.hidden = true;
@@ -24,6 +30,7 @@
     }
 
     submitBtn.disabled = true;
+    emitState('submitting');
     try {
       const response = await fetch('/api/v1/auth/forgot-password', {
         method: 'POST',
@@ -35,6 +42,7 @@
       });
       const payload = await response.json().catch(() => ({}));
       if (response.ok) {
+        emitState('success');
         successEl.textContent =
           (payload.data && payload.data.message) ||
           'If an account with that email exists, a password reset link has been sent.';
@@ -45,6 +53,7 @@
       errorEl.textContent =
         (payload.error && payload.error.message) || 'Unable to process request right now.';
       errorEl.hidden = false;
+      emitState('error');
     } catch {
       errorEl.textContent = 'Network error. Please try again.';
       errorEl.hidden = false;

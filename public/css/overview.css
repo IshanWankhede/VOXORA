@@ -1,0 +1,591 @@
+/* Self-hosted Overview Fonts: Anek Latin, Anek Devanagari (variable), Instrument Sans */
+@font-face {
+  font-family: 'Anek Latin';
+  src: url('/fonts/AnekLatin-Variable.woff2') format('woff2');
+  font-weight: 100 800;
+  font-stretch: 75% 125%;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Anek Devanagari';
+  src: url('/fonts/AnekDevanagari-Variable.woff2') format('woff2');
+  font-weight: 100 800;
+  font-stretch: 75% 125%;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Instrument Sans';
+  src: url('/fonts/InstrumentSans-Variable.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Strict Black, White & Greys — Scoped exclusively to Overview */
+body[data-page-view='overview'] {
+  --ov-black: #000000;
+  --ov-white: #ffffff;
+  --ov-grey-100: #e5e5e5;
+  --ov-grey-400: #999999;
+  --ov-grey-600: #666666;
+  --ov-border: rgba(255, 255, 255, 0.14);
+  --ov-border-strong: rgba(255, 255, 255, 0.28);
+  --ov-font-display: 'Anek Latin', 'Anek Devanagari', sans-serif;
+  --ov-font-body: 'Instrument Sans', 'Anek Devanagari', system-ui, sans-serif;
+
+  background-color: var(--ov-black);
+  color: var(--ov-white);
+  font-family: var(--ov-font-body);
+}
+
+:root[data-theme='light'] body[data-page-view='overview'] {
+  --ov-black: #ffffff;
+  --ov-white: #000000;
+  --ov-grey-100: #1a1a1a;
+  --ov-grey-400: #555555;
+  --ov-grey-600: #777777;
+  --ov-border: rgba(0, 0, 0, 0.14);
+  --ov-border-strong: rgba(0, 0, 0, 0.28);
+}
+
+/* Remove grid background, coloured atmosphere & custom cursor on Overview */
+body[data-page-view='overview'] .atmosphere-grid,
+body[data-page-view='overview'] .atmosphere-orb,
+body[data-page-view='overview'] .atmosphere-cursor,
+body[data-page-view='overview'] .atmosphere-light,
+body[data-page-view='overview'] .dc-cursor-dot,
+body[data-page-view='overview'] .dc-cursor-ring {
+  display: none !important;
+}
+
+body[data-page-view='overview'] .atmosphere {
+  background-color: var(--ov-black);
+}
+
+body[data-page-view='overview'] .topbar {
+  background-color: transparent;
+  border-bottom-color: var(--ov-border);
+}
+
+body[data-page-view='overview'] .page-content {
+  max-width: none;
+  padding: 0;
+}
+
+/* Restore original dock geometry and original amber voice highlight */
+
+/* Overview notices */
+.ov-notices {
+  position: fixed;
+  top: calc(var(--topbar-height) + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 35;
+  width: min(680px, calc(100vw - 2rem));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ov-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--ov-border-strong);
+  background: rgba(16, 16, 16, 0.92);
+  color: var(--ov-white);
+  font-size: 0.82rem;
+}
+
+.ov-notice p {
+  margin: 0;
+}
+
+/* =========================================================
+   ONE SCREEN, NO SCROLL (Header + Stage = 100dvh)
+   ========================================================= */
+.ov-stage {
+  position: relative;
+  width: 100%;
+  height: calc(100dvh - var(--topbar-height));
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background-color: var(--ov-black);
+}
+
+/* Layer 1: Soft white-grey radial light behind the model */
+.ov-light {
+  position: absolute;
+  left: 50%;
+  top: 48%;
+  width: min(74vw, 880px);
+  height: min(74vw, 880px);
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+  background: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 0.16) 0%,
+    rgba(200, 200, 200, 0.07) 38%,
+    rgba(0, 0, 0, 0) 72%
+  );
+  filter: blur(28px);
+  pointer-events: none;
+  z-index: 1;
+}
+
+:root[data-theme='light'] .ov-light {
+  background: radial-gradient(
+    circle,
+    rgba(0, 0, 0, 0.1) 0%,
+    rgba(0, 0, 0, 0.04) 40%,
+    rgba(255, 255, 255, 0) 72%
+  );
+}
+
+/* Layer 2: Edge-to-edge VOXORA wordmark (silver fading into black) */
+.ov-wordmark-wrap {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 2;
+  overflow: hidden;
+}
+
+.ov-wordmark {
+  font-family: var(--ov-font-display);
+  font-size: 21vw;
+  font-weight: 800;
+  font-variation-settings: 'wght' 800, 'wdth' 115;
+  line-height: 0.85;
+  letter-spacing: -0.025em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  user-select: none;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.9) 0%, rgba(153, 153, 153, 0.42) 56%, rgba(0, 0, 0, 0) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  will-change: transform, font-variation-settings, opacity;
+}
+
+:root[data-theme='light'] .ov-wordmark {
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.86) 0%, rgba(100, 100, 100, 0.35) 58%, rgba(255, 255, 255, 0) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Layer 3: 3D Model extending to very bottom behind dock, B&W, smooth fade + progressive blur */
+.ov-model-stage {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  z-index: 3;
+  width: min(56vw, 680px);
+  height: 90%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  will-change: transform, opacity;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 68%, rgba(0, 0, 0, 0.55) 84%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 68%, rgba(0, 0, 0, 0.55) 84%, transparent 100%);
+}
+
+.ov-model-canvas {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.ov-model-canvas canvas {
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
+}
+
+/* Progressive blur over lowest 30% of model with no hard edge */
+.ov-model-bottom-blur {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 32%;
+  pointer-events: none;
+  z-index: 2;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.35) 45%, #000 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.35) 45%, #000 100%);
+}
+
+/* Subtle monochrome pulse ring on "Start conversation" hover */
+.ov-hover-ring {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  width: min(44vh, 420px);
+  height: min(44vh, 420px);
+  transform: translate(-50%, -50%) scale(0.86);
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  box-shadow: 0 0 36px rgba(255, 255, 255, 0.14);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 1;
+  transition: opacity 320ms var(--ease-out), transform 420ms var(--ease-out);
+}
+
+.ov-stage.is-voice-hover .ov-hover-ring {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1.04);
+  animation: ov-ring-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes ov-ring-pulse {
+  0%, 100% {
+    transform: translate(-50%, -50%) scale(1.02);
+    opacity: 0.55;
+  }
+  50% {
+    transform: translate(-50%, -50%) scale(1.09);
+    opacity: 0.9;
+  }
+}
+
+.ov-model-poster {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 240px;
+  height: 300px;
+  margin-bottom: 12%;
+  border-radius: 999px;
+  border: 1px solid var(--ov-border-strong);
+  background: radial-gradient(circle at 50% 35%, rgba(255, 255, 255, 0.16), transparent 72%);
+  color: var(--ov-grey-400);
+  font-size: 0.8rem;
+}
+
+.ov-model-canvas[data-fallback='true'] .ov-model-poster {
+  display: flex;
+}
+
+/* Layer 4: Perimeter content */
+.ov-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  padding: clamp(1rem, 2.5vw, 2.5rem) clamp(1.25rem, 3.5vw, 3.25rem);
+}
+
+.ov-h1-group {
+  display: contents;
+}
+
+.ov-corner-tl {
+  position: absolute;
+  top: clamp(1rem, 2.4vh, 2.25rem);
+  left: clamp(1.25rem, 3.5vw, 3.25rem);
+  font-family: var(--ov-font-display);
+  font-size: clamp(2rem, 4.2vw, 4.1rem);
+  font-weight: 700;
+  line-height: 0.94;
+  letter-spacing: -0.02em;
+  color: var(--ov-white);
+  margin: 0;
+  max-width: 34vw;
+}
+
+.ov-corner-br {
+  position: absolute;
+  bottom: clamp(1.5rem, 4.2vh, 3.5rem);
+  right: clamp(1.25rem, 3.5vw, 3.25rem);
+  font-family: var(--ov-font-display);
+  font-size: clamp(2rem, 4.2vw, 4.1rem);
+  font-weight: 700;
+  line-height: 0.94;
+  letter-spacing: -0.02em;
+  color: var(--ov-white);
+  margin: 0;
+  text-align: right;
+}
+
+.ov-corner-bl {
+  position: absolute;
+  bottom: clamp(1.5rem, 4.2vh, 3.5rem);
+  left: clamp(1.25rem, 3.5vw, 3.25rem);
+  max-width: min(330px, 28vw);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  pointer-events: auto;
+}
+
+.ov-lead {
+  margin: 0;
+  font-size: clamp(0.82rem, 1vw, 0.9375rem);
+  line-height: 1.45;
+  color: var(--ov-grey-400);
+}
+
+.ov-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.ov-btn-solid {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background-color: var(--ov-white);
+  color: var(--ov-black);
+  font-size: 0.85rem;
+  font-weight: 600;
+  border: 1px solid var(--ov-white);
+  transition: opacity 180ms var(--ease-out), transform 160ms var(--ease-out);
+}
+
+.ov-btn-solid:hover {
+  opacity: 0.86;
+}
+
+.ov-btn-outline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background-color: transparent;
+  color: var(--ov-white);
+  font-size: 0.85rem;
+  font-weight: 500;
+  border: 1px solid var(--ov-border-strong);
+  transition: border-color 180ms var(--ease-out), background-color 180ms var(--ease-out);
+}
+
+.ov-btn-outline:hover {
+  border-color: var(--ov-white);
+  background-color: rgba(255, 255, 255, 0.06);
+  opacity: 1;
+}
+
+/* Four real metrics clearly separated above/below the VOXORA wordmark band */
+.ov-metrics {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.ov-metric {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  pointer-events: auto;
+  max-width: 19vw;
+}
+
+.ov-metric-left {
+  left: clamp(1.25rem, 3.5vw, 3.25rem);
+  flex-direction: row;
+}
+
+.ov-metric-right {
+  right: clamp(1.25rem, 3.5vw, 3.25rem);
+  flex-direction: row-reverse;
+  text-align: right;
+}
+
+/* Positioned above (20%) and below (67%) the centered 21vw wordmark band */
+.ov-metric-1 { top: 21%; }
+.ov-metric-2 { top: 67%; }
+.ov-metric-3 { top: 21%; }
+.ov-metric-4 { top: 67%; }
+
+.ov-metric-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ov-metric-num {
+  font-family: var(--ov-font-display);
+  font-size: clamp(2.1rem, 3.4vw, 3.4rem);
+  font-weight: 700;
+  line-height: 0.9;
+  color: var(--ov-white);
+  font-variant-numeric: tabular-nums;
+}
+
+.ov-metric-label {
+  font-size: 0.76rem;
+  color: var(--ov-grey-400);
+}
+
+.ov-metric-hint {
+  font-size: 0.72rem;
+  color: var(--ov-white);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.ov-metric-line {
+  width: clamp(24px, 3.8vw, 56px);
+  height: 1px;
+  background-color: var(--ov-border-strong);
+  transform-origin: center;
+  flex-shrink: 0;
+}
+
+/* =========================================================
+   MOBILE (390x844): One screen, no scroll, everything fits above dock
+   ========================================================= */
+@media (max-width: 900px) {
+  .ov-stage {
+    height: calc(100dvh - var(--topbar-height));
+    padding: 0.65rem 1rem calc(var(--dock-height) + var(--dock-bottom-offset) + 8px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .ov-wordmark-wrap {
+    position: relative;
+    inset: auto;
+    width: 100%;
+    order: 1;
+    flex-shrink: 0;
+  }
+
+  .ov-wordmark {
+    font-size: 17vw;
+  }
+
+  .ov-model-stage {
+    position: relative;
+    left: auto;
+    bottom: auto;
+    transform: none;
+    order: 2;
+    width: 100%;
+    height: clamp(190px, 32dvh, 300px);
+    flex-shrink: 1;
+  }
+
+  .ov-overlay {
+    position: relative;
+    inset: auto;
+    order: 3;
+    width: 100%;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    pointer-events: auto;
+    flex-shrink: 0;
+  }
+
+  .ov-h1-group {
+    display: block;
+  }
+
+  .ov-corner-tl,
+  .ov-corner-br {
+    position: static;
+    max-width: none;
+    text-align: left;
+    font-size: clamp(1.65rem, 7.2vw, 2.35rem);
+  }
+
+  .ov-corner-bl {
+    position: static;
+    max-width: none;
+    gap: 8px;
+  }
+
+  .ov-lead {
+    font-size: 0.78rem;
+    line-height: 1.35;
+  }
+
+  .ov-btn-solid,
+  .ov-btn-outline {
+    padding: 8px 14px;
+    font-size: 0.78rem;
+  }
+
+  .ov-metrics {
+    position: static;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem 0.75rem;
+    padding-top: 0.45rem;
+    border-top: 1px solid var(--ov-border);
+  }
+
+  .ov-metric {
+    position: static;
+    max-width: none;
+    flex-direction: column;
+    align-items: flex-start;
+    text-align: left;
+    gap: 1px;
+  }
+
+  .ov-metric-num {
+    font-size: 1.45rem;
+  }
+
+  .ov-metric-label {
+    font-size: 0.68rem;
+  }
+
+  .ov-metric-hint {
+    font-size: 0.66rem;
+  }
+
+  .ov-metric-line {
+    display: none;
+  }
+}
+
+/* Allow scrolling on very short screens so controls stay reachable */
+@media (max-height: 620px) {
+  .ov-stage {
+    height: auto;
+    min-height: calc(100dvh - var(--topbar-height));
+    overflow-y: auto;
+    padding-bottom: calc(var(--dock-height) + var(--dock-bottom-offset) + 16px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ov-stage.is-voice-hover .ov-hover-ring {
+    animation: none;
+  }
+}

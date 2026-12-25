@@ -2,7 +2,11 @@
 
 (function initSmoothScroll() {
   document.addEventListener('DOMContentLoaded', () => {
-    if (typeof window.Lenis !== 'function' || window.__docucallLenis) {
+    if (
+      typeof window.Lenis !== 'function' ||
+      window.__docucallLenis ||
+      document.body.getAttribute('data-page-view') === 'overview'
+    ) {
       return;
     }
 

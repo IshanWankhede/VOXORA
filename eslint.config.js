@@ -34,7 +34,11 @@ module.exports = [
     },
   },
   {
-    files: ['public/js/three/character-controller.js', 'public/js/three/character-bridge.js'],
+    files: [
+      'public/js/three/character-controller.js',
+      'public/js/three/character-bridge.js',
+      'public/js/auth-companion.js',
+    ],
     languageOptions: {
       ecmaVersion: 2024,
       sourceType: 'module',

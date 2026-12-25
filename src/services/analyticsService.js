@@ -17,7 +17,15 @@ async function getDashboardAnalytics(userId) {
   const now = new Date();
   const startDay = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 13));
 
-  const [readyDocuments, processingDocuments, totalSessions, durationAgg, dailyAgg] = await Promise.all([
+  const [
+    readyDocuments,
+    processingDocuments,
+    totalSessions,
+    durationAgg,
+    dailyAgg,
+    recentDocsRaw,
+    recentSessionsRaw,
+  ] = await Promise.all([
     Document.countDocuments({ userId: ownerId, status: 'ready' }),
     Document.countDocuments({
       userId: ownerId,
@@ -37,7 +45,33 @@ async function getDashboardAnalytics(userId) {
         },
       },
     ]),
+    Document.find({ userId: ownerId })
+      .sort({ createdAt: -1 })
+      .limit(5)
+      .select('_id originalName status chunkCount createdAt'),
+    VoiceSession.find({ userId: ownerId })
+      .sort({ createdAt: -1 })
+      .limit(5)
+      .select('sessionId status duration documentSnapshot createdAt'),
   ]);
+
+  const recentDocuments = recentDocsRaw.map((doc) => ({
+    id: String(doc._id),
+    name: doc.originalName,
+    status: doc.status,
+    chunkCount: doc.chunkCount || 0,
+    createdAt: doc.createdAt ? doc.createdAt.toISOString() : null,
+  }));
+
+  const recentSessions = recentSessionsRaw.map((sess) => ({
+    sessionId: sess.sessionId,
+    status: sess.status,
+    duration: typeof sess.duration === 'number' ? sess.duration : 0,
+    documents: Array.isArray(sess.documentSnapshot)
+      ? sess.documentSnapshot.map((d) => d.name).filter(Boolean)
+      : [],
+    createdAt: sess.createdAt ? sess.createdAt.toISOString() : null,
+  }));
 
   const totalSeconds = (durationAgg[0] && durationAgg[0].totalSeconds) || 0;
   const totalMinutes = Math.round((totalSeconds / 60) * 10) / 10;
@@ -59,6 +93,8 @@ async function getDashboardAnalytics(userId) {
     totalSessions,
     totalMinutes,
     sessionsPerDay,
+    recentDocuments,
+    recentSessions,
   };
 }
 

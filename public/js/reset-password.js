@@ -25,6 +25,12 @@
     });
   });
 
+  function emitState(state) {
+    if (window.VoxoraAuthStage && typeof window.VoxoraAuthStage.emitAuthState === 'function') {
+      window.VoxoraAuthStage.emitAuthState(state);
+    }
+  }
+
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     errorEl.hidden = true;
@@ -47,6 +53,7 @@
     }
 
     submitBtn.disabled = true;
+    emitState('submitting');
     try {
       const response = await fetch('/api/v1/auth/reset-password', {
         method: 'POST',
@@ -58,6 +65,7 @@
       });
       const payload = await response.json().catch(() => ({}));
       if (response.ok) {
+        emitState('success');
         successEl.textContent =
           (payload.data && payload.data.message) || 'Your password has been reset.';
         successEl.hidden = false;
@@ -68,6 +76,7 @@
       errorEl.textContent =
         (payload.error && payload.error.message) || 'Reset link is invalid or has expired.';
       errorEl.hidden = false;
+      emitState('error');
     } catch {
       errorEl.textContent = 'Network error. Please try again.';
       errorEl.hidden = false;
