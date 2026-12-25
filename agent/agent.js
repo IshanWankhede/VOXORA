@@ -25,6 +25,26 @@ function parseSessionId(metadata) {
   }
 }
 
+const DEFAULT_TURN_HANDLING = Object.freeze({
+  interruption: Object.freeze({
+    enabled: true,
+    minDuration: 600,
+    minWords: 1,
+    falseInterruptionTimeout: 1500,
+    resumeFalseInterruption: true,
+    backchannelBoundary: [1000, 1000],
+  }),
+  endpointing: Object.freeze({
+    mode: 'fixed',
+    minDelay: 500,
+    maxDelay: 3000,
+  }),
+  preemptiveGeneration: Object.freeze({
+    enabled: true,
+    preemptiveTts: false,
+  }),
+});
+
 module.exports = defineAgent({
   async prewarm(proc) {
     if (env.STT_PROVIDER === 'sarvam' || env.TTS_PROVIDER === 'sarvam') {
@@ -137,7 +157,33 @@ module.exports = defineAgent({
       stt: sttInstance,
       llm: llmInstance,
       tts: ttsInstance,
+      turnHandling: DEFAULT_TURN_HANDLING,
     });
+
+    const isDevDiagnostics = env.NODE_ENV !== 'production';
+    const diagMetrics = {
+      speechDetections: 0,
+      acceptedInterruptions: 0,
+      falseInterruptions: 0,
+      lastUserSpeechAt: 0,
+    };
+
+    function publishVoiceState(state, extra = {}) {
+      if (!ctx.room || !ctx.room.localParticipant) {
+        return;
+      }
+      try {
+        const payload = Buffer.from(
+          JSON.stringify({ type: 'voxora:voice_state', state, ...extra }),
+          'utf8'
+        );
+        ctx.room.localParticipant
+          .publishData(payload, { reliable: true, topic: 'voxora:voice_state' })
+          .catch(() => {});
+      } catch {
+        // Ignore data-channel publish errors during teardown
+      }
+    }
 
     let lastSources = [];
     let activeAgent = null;
@@ -170,6 +216,52 @@ module.exports = defineAgent({
 
     let firstAudioReported = false;
     const sessionStartMs = Date.now();
+
+    session.on(voice.AgentSessionEventTypes.UserStateChanged, (ev) => {
+      if (!ev) {
+        return;
+      }
+      if (ev.newState === 'speaking') {
+        diagMetrics.speechDetections += 1;
+        diagMetrics.lastUserSpeechAt = Date.now();
+      }
+    });
+
+    session.on(voice.AgentSessionEventTypes.AgentFalseInterruption, (ev) => {
+      diagMetrics.falseInterruptions += 1;
+      publishVoiceState('false_interruption_resumed', { resumed: Boolean(ev && ev.resumed) });
+      if (isDevDiagnostics) {
+        logger.debug(
+          {
+            jobId,
+            sessionId,
+            resumed: Boolean(ev && ev.resumed),
+            falseInterruptions: diagMetrics.falseInterruptions,
+          },
+          'Voice diagnostics: false interruption handled'
+        );
+      }
+    });
+
+    session.on(voice.AgentSessionEventTypes.MetricsCollected, (ev) => {
+      if (!isDevDiagnostics || !ev || !ev.metrics) {
+        return;
+      }
+      const m = ev.metrics;
+      logger.debug(
+        {
+          jobId,
+          sessionId,
+          metricType: m.type,
+          ttftMs: typeof m.ttftMs === 'number' ? Math.round(m.ttftMs) : undefined,
+          ttfbMs: typeof m.ttfbMs === 'number' ? Math.round(m.ttfbMs) : undefined,
+          durationMs: typeof m.durationMs === 'number' ? Math.round(m.durationMs) : undefined,
+          audioDurationMs:
+            typeof m.audioDurationMs === 'number' ? Math.round(m.audioDurationMs) : undefined,
+        },
+        'Voice pipeline metrics'
+      );
+    });
 
     session.on(voice.AgentSessionEventTypes.AgentStateChanged, (ev) => {
       if (!firstAudioReported && ev && ev.newState === 'speaking') {
@@ -222,6 +314,25 @@ module.exports = defineAgent({
         language: controller.getState().currentLanguage,
         interrupted: Boolean(item.interrupted),
       };
+      if (item.role === 'assistant' && item.interrupted) {
+        diagMetrics.acceptedInterruptions += 1;
+        publishVoiceState('interrupted');
+        if (isDevDiagnostics) {
+          logger.debug(
+            {
+              jobId,
+              sessionId,
+              acceptedInterruptions: diagMetrics.acceptedInterruptions,
+              falseInterruptions: diagMetrics.falseInterruptions,
+              stopLatencyMs:
+                diagMetrics.lastUserSpeechAt > 0
+                  ? Date.now() - diagMetrics.lastUserSpeechAt
+                  : undefined,
+            },
+            'Voice diagnostics: accepted user interruption'
+          );
+        }
+      }
       if (item.role === 'assistant' && lastSources.length > 0) {
         msg.grounded = true;
         msg.sources = lastSources.map((s) => ({
@@ -348,3 +459,5 @@ module.exports = defineAgent({
     });
   },
 });
+
+module.exports.DEFAULT_TURN_HANDLING = DEFAULT_TURN_HANDLING;
