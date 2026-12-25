@@ -1,0 +1,24 @@
+[Unit]
+Description=DocuCall AI LiveKit Agent Worker
+After=network-online.target docucall-web.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=docucall
+Group=docucall
+WorkingDirectory=/opt/docucall-ai
+EnvironmentFile=/etc/docucall/agent.env
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node agent/index.js start
+Restart=always
+RestartSec=5
+KillSignal=SIGTERM
+TimeoutStopSec=60
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

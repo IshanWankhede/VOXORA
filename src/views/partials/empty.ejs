@@ -1,0 +1,7 @@
+<div class="state-panel" role="status">
+  <p class="state-title"><%= heading %></p>
+  <p class="state-description"><%= message %></p>
+  <% if (typeof actionHref === 'string' && actionHref && typeof actionLabel === 'string' && actionLabel) { %>
+    <a href="<%= actionHref %>" class="btn btn-secondary"><%= actionLabel %></a>
+  <% } %>
+</div>

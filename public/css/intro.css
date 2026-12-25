@@ -1,0 +1,114 @@
+/* VOXORA Signature First-Load Intro Experience */
+.voxora-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background-color: #000000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  pointer-events: auto;
+}
+
+.voxora-intro-glow {
+  position: absolute;
+  width: min(72vw, 560px);
+  height: min(72vw, 560px);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.03) 44%, transparent 72%);
+  opacity: 0;
+  transform: scale(0.5);
+  pointer-events: none;
+}
+
+.voxora-intro-inner {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 18px;
+  padding: 24px;
+}
+
+.voxora-intro-point {
+  position: absolute;
+  top: 38px;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: #ffffff;
+  box-shadow: 0 0 22px rgba(255, 255, 255, 0.9);
+  transform: translate(-50%, -50%) scale(0);
+  opacity: 0;
+}
+
+.voxora-intro-mark {
+  width: 78px;
+  height: 78px;
+  overflow: visible;
+  filter: drop-shadow(0 0 18px rgba(255, 255, 255, 0.25));
+}
+
+.voxora-stroke {
+  stroke-dasharray: 64;
+  stroke-dashoffset: 64;
+}
+
+.voxora-intro-apex {
+  opacity: 0;
+  transform-origin: 32px 52px;
+}
+
+.voxora-intro-wordmark {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0.08em;
+  font-family: var(--font-display);
+  font-size: clamp(3.5rem, 11vw, 7rem);
+  font-weight: 700;
+  line-height: 0.86;
+  color: #ffffff;
+  letter-spacing: 0.06em;
+}
+
+.voxora-letter-mask {
+  display: inline-block;
+  overflow: hidden;
+  padding-bottom: 0.05em;
+}
+
+.voxora-letter {
+  display: inline-block;
+  opacity: 0;
+  transform: translateY(105%);
+}
+
+.voxora-intro-tagline {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: clamp(0.62rem, 1.1vw, 0.78rem);
+  letter-spacing: 0.18em;
+  color: #a1a1a1;
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+/* Inline brand icon sizing */
+.brand-mark {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  color: var(--color-text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .voxora-intro {
+    display: none !important;
+  }
+}

@@ -1,0 +1,25 @@
+[Unit]
+Description=DocuCall AI Web Server (Express)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=docucall
+Group=docucall
+WorkingDirectory=/opt/docucall-ai
+EnvironmentFile=/etc/docucall/web.env
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node src/server.js
+Restart=on-failure
+RestartSec=5
+KillSignal=SIGTERM
+TimeoutStopSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/docucall-ai/storage
+
+[Install]
+WantedBy=multi-user.target

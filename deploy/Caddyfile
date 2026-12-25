@@ -1,0 +1,20 @@
+# Replace docucall.example.com with your real domain.
+# Caddy automatically provisions and renews TLS certificates.
+
+docucall.example.com {
+    encode gzip zstd
+
+    # Block internal agent API from the public internet
+    @internal path /internal /internal/*
+    respond @internal 403
+
+    reverse_proxy 127.0.0.1:3000 {
+        header_up X-Forwarded-Proto {scheme}
+        header_up X-Forwarded-For {remote_host}
+    }
+
+    log {
+        output file /var/log/caddy/docucall-access.log
+        format json
+    }
+}

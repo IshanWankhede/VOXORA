@@ -1,0 +1,62 @@
+<section class="stack-lg" aria-labelledby="overview-heading">
+  <div class="page-header">
+    <div>
+      <p class="eyebrow">Control room &middot; LiveKit WebRTC</p>
+      <h1 id="overview-heading" class="display-hero" data-reveal="lines">
+        <span class="editorial-line"><span class="editorial-line-inner">Your documents.</span></span>
+        <span class="editorial-line display-offset"><span class="editorial-line-inner">Now they <span class="display-accent">speak.</span></span></span>
+      </h1>
+      <p class="page-subtitle">Real-time document intelligence and browser-based multilingual voice sessions.</p>
+    </div>
+    <div class="cluster">
+      <a href="/documents/upload" class="btn btn-secondary">Upload document</a>
+      <a href="/voice" class="btn btn-primary" data-cursor="interactive" data-cursor-label="OPEN">Start conversation</a>
+    </div>
+  </div>
+
+  <div class="grid-auto" aria-label="Summary">
+    <article class="card card-interactive">
+      <p class="metric-label">Ready documents</p>
+      <p class="metric-value"><%= analytics.readyDocuments %></p>
+    </article>
+    <article class="card card-interactive">
+      <p class="metric-label">Processing</p>
+      <p class="metric-value"><%= analytics.processingDocuments %></p>
+    </article>
+    <article class="card card-interactive">
+      <p class="metric-label">Voice sessions</p>
+      <p class="metric-value"><%= analytics.totalSessions %></p>
+    </article>
+    <article class="card card-interactive">
+      <p class="metric-label">Total minutes</p>
+      <p class="metric-value"><%= analytics.totalMinutes %></p>
+    </article>
+  </div>
+
+  <section class="card stack-md" aria-labelledby="daily-sessions-heading">
+    <div class="cluster cluster-between">
+      <h2 id="daily-sessions-heading" class="heading-flush" data-reveal="words">Sessions (last 14 days)</h2>
+      <span class="badge mono">live data</span>
+    </div>
+    <% if (analytics.sessionsPerDay && analytics.sessionsPerDay.length > 0) { %>
+      <div class="cluster">
+        <% analytics.sessionsPerDay.forEach((day) => { %>
+          <span class="badge"><%= day.date.slice(5) %>: <%= day.count %></span>
+        <% }) %>
+      </div>
+    <% } else { %>
+      <%- include('../partials/empty', {
+        heading: 'No sessions yet',
+        message: 'Start a voice session to see daily activity here.',
+        actionHref: '/voice',
+        actionLabel: 'Open Voice Assistant'
+      }) %>
+    <% } %>
+  </section>
+
+  <div class="editorial-divider" aria-hidden="true"></div>
+
+  <p class="editorial-statement" data-parallax="display">
+    Grounded answers. <span class="editorial-statement-muted">English, Hindi, Marathi.</span>
+  </p>
+</section>

@@ -1,0 +1,213 @@
+<link rel="stylesheet" href="/css/voice.css" />
+<section
+  class="voice-shell"
+  aria-labelledby="voice-heading"
+  data-page="voice-assistant"
+  data-open-session-id="<%= openSessionId || '' %>"
+>
+  <div class="page-header" id="voice-page-header">
+    <div>
+      <p class="eyebrow">Real-time WebRTC &middot; Multilingual</p>
+      <h1 id="voice-heading" data-reveal="lines">
+        <span class="editorial-line"><span class="editorial-line-inner">Voice <span class="display-accent">Assistant</span></span></span>
+      </h1>
+      <p class="page-subtitle">Select ready documents and start an immersive voice conversation.</p>
+    </div>
+    <div class="cluster">
+      <span id="voice-timer" class="voice-timer" aria-label="Session duration">00:00</span>
+      <span id="voice-status-badge" class="badge" aria-live="polite">Ready</span>
+    </div>
+  </div>
+
+  <div id="voice-rejoin-banner" class="notice notice-warn stack-sm" <% if (!openSessionId) { %>hidden<% } %>>
+    <p>You have an open voice session. Rejoin it or end it to start a new one.</p>
+    <div class="cluster">
+      <button id="voice-rejoin-btn" type="button" class="btn btn-primary">Rejoin</button>
+      <button id="voice-rejoin-end-btn" type="button" class="btn btn-danger">End session</button>
+    </div>
+  </div>
+
+  <div id="voice-alerts" class="stack-sm">
+    <p id="voice-error-banner" class="notice notice-danger" role="alert" hidden></p>
+    <div class="cluster">
+      <button id="voice-retry-btn" type="button" class="btn btn-secondary" hidden>Retry</button>
+      <button id="voice-enable-audio-btn" type="button" class="btn btn-primary" hidden>Enable audio</button>
+    </div>
+  </div>
+
+  <!-- Compact Side-by-Side Setup (fits in one viewport, no scroll; Three.js character appears on start) -->
+  <div id="voice-setup-panel" class="voice-setup-grid">
+    <section class="card stack-md" aria-labelledby="voice-docs-heading">
+      <div class="cluster cluster-between">
+        <h2 id="voice-docs-heading" class="heading-flush">Select documents</h2>
+        <span class="badge mono">max 5</span>
+      </div>
+      <div class="form-field">
+        <label class="sr-only" for="voice-doc-search">Search documents</label>
+        <input
+          id="voice-doc-search"
+          type="search"
+          class="form-control form-control-compact"
+          placeholder="Search ready documents..."
+        />
+      </div>
+
+      <% if (readyDocuments && readyDocuments.length > 0) { %>
+        <div id="voice-doc-list" class="voice-doc-list" role="group" aria-label="Ready documents">
+          <% readyDocuments.forEach((doc) => { %>
+            <label class="voice-doc-item" data-doc-name="<%= doc.name %>">
+              <span class="voice-doc-item-main">
+                <input
+                  type="checkbox"
+                  value="<%= doc.id %>"
+                  data-doc-name="<%= doc.name %>"
+                />
+                <span class="voice-doc-name"><%= doc.name %></span>
+              </span>
+              <span class="badge badge-active">ready</span>
+            </label>
+          <% }) %>
+        </div>
+      <% } else { %>
+        <%- include('../partials/empty', {
+          heading: 'No ready documents',
+          message: 'Upload and process at least one document before starting a voice session.',
+          actionHref: '/documents/upload',
+          actionLabel: 'Upload document'
+        }) %>
+      <% } %>
+    </section>
+
+    <section class="card stack-md" aria-labelledby="voice-setup-heading">
+      <h2 id="voice-setup-heading" class="heading-flush">Session setup</h2>
+      <div class="voice-controls-row">
+        <div class="form-field">
+          <label class="form-label" for="voice-language">Language</label>
+          <select id="voice-language" class="form-control">
+            <option value="auto">Auto</option>
+            <option value="en-IN">English (IN)</option>
+            <option value="hi-IN">Hindi (IN)</option>
+            <option value="mr-IN">Marathi (IN)</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="voice-microphone">Microphone</label>
+          <select id="voice-microphone" class="form-control">
+            <option value="">Default microphone</option>
+          </select>
+        </div>
+      </div>
+
+      <p class="notice notice-flush">
+        Speech is processed by third-party AI services and transcripts are retained for <%= retentionDays %> days.
+      </p>
+
+      <button
+        id="voice-start-btn"
+        type="button"
+        class="btn btn-primary btn-full"
+        data-cursor="interactive"
+        data-cursor-label="START"
+        <% if (!readyDocuments || readyDocuments.length === 0) { %>disabled<% } %>
+      >
+        Start conversation
+      </button>
+    </section>
+  </div>
+
+  <!-- Full-Screen Centered Vertically Stacked Live Experience -->
+  <div id="voice-live-panel" class="voice-experience" data-state="initializing" hidden>
+    <!-- Giant Subtle Mango Grotesque Backdrop Watermark -->
+    <div class="voice-backdrop-word" aria-hidden="true">VOXORA</div>
+
+    <!-- Minimal Studio Corner Telemetry -->
+    <div class="voice-corner voice-corner-tl" aria-hidden="true">
+      <svg class="brand-mark" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round">
+        <path d="M10 15C17 15 21.5 29 32 49" />
+        <path d="M54 15C47 15 42.5 29 32 49" />
+        <circle cx="32" cy="52" r="2.6" fill="currentColor" stroke="none" />
+      </svg>
+      <span class="voice-live-dot"></span>
+      <span>LIVE &middot; WEBRTC</span>
+    </div>
+
+    <div class="voice-corner voice-corner-tr">
+      <span id="voice-live-timer" class="voice-timer" aria-label="Elapsed time">00:00</span>
+    </div>
+
+    <div class="voice-stage-top">
+      <p class="voice-session-kicker">VOXORA &middot; Voice Intelligence</p>
+      <div id="voice-doc-chips" class="voice-doc-chips"></div>
+    </div>
+
+    <div class="voice-character-stage">
+      <div class="voice-character-glow" aria-hidden="true"></div>
+      <div class="voice-orbit voice-orbit-outer" aria-hidden="true"></div>
+      <div class="voice-orbit voice-orbit-inner" aria-hidden="true"></div>
+      <div class="voice-orbit-arc" aria-hidden="true"></div>
+      <div id="voice-character-container" class="voice-character-canvas" role="img" aria-label="VOXORA voice assistant character"></div>
+    </div>
+
+    <div class="voice-hud">
+      <div id="voice-waveform" class="voice-waveform" aria-hidden="true">
+        <span class="wave-bar"></span>
+        <span class="wave-bar"></span>
+        <span class="wave-bar"></span>
+        <span class="wave-bar"></span>
+        <span class="wave-bar"></span>
+        <span class="wave-bar"></span>
+        <span class="wave-bar"></span>
+        <span class="wave-bar"></span>
+        <span class="wave-bar"></span>
+      </div>
+
+      <div class="voice-caption-area">
+        <p id="voice-state-label" class="voice-state-label" aria-live="polite">Initializing</p>
+        <p id="voice-live-caption" class="voice-live-caption">Starting your voice assistant…</p>
+      </div>
+
+      <div class="voice-dock">
+        <button id="voice-mute-btn" type="button" class="btn btn-secondary voice-pill-btn" aria-pressed="false">
+          <svg class="voice-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+            <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+            <line x1="12" x2="12" y1="19" y2="22" />
+          </svg>
+          <span>Mute</span>
+        </button>
+        <button id="voice-transcript-toggle" type="button" class="btn btn-ghost voice-pill-btn" aria-expanded="false" aria-controls="voice-transcript-panel">
+          <svg class="voice-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+          </svg>
+          <span>Transcript</span>
+        </button>
+        <button id="voice-end-btn" type="button" class="voice-stop-btn" aria-label="End session" title="End session"></button>
+      </div>
+    </div>
+
+    <div class="voice-corner voice-corner-bl" aria-hidden="true">
+      <span>CLICK CHARACTER TO INTERACT</span>
+    </div>
+    <div class="voice-corner voice-corner-br" aria-hidden="true">
+      <span>GROUNDED RAG &middot; MULTILINGUAL</span>
+    </div>
+
+    <div id="voice-audio-container" class="voice-audio-hidden"></div>
+
+    <section id="voice-transcript-panel" class="voice-transcript-panel stack-sm" aria-labelledby="voice-transcript-heading" hidden>
+      <h2 id="voice-transcript-heading" class="eyebrow heading-flush">Conversation transcript</h2>
+      <p id="voice-transcript-empty" class="page-subtitle">Transcript will appear here during live conversation.</p>
+      <div id="voice-transcript-list" class="voice-transcript-list"></div>
+    </section>
+  </div>
+</section>
+
+<script src="/vendor/livekit-client.umd.js" defer></script>
+<script src="/js/three/character-data.js" defer></script>
+<script src="/js/three/character-state-manager.js" defer></script>
+<script src="/js/three/character-audio-analyzer.js" defer></script>
+<script type="module" src="/js/three/character-bridge.js"></script>
+<script src="/js/voice/media.js" defer></script>
+<script src="/js/voice/ui.js" defer></script>
+<script src="/js/voice/transcript.js" defer></script>
+<script src="/js/voice/session.js" defer></script>

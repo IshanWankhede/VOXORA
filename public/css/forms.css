@@ -1,0 +1,257 @@
+/* Unified Monochrome Input, Select, Checkbox, Form & Upload System */
+.form-compact {
+  max-width: 460px;
+}
+
+.form-standard {
+  max-width: 680px;
+}
+
+.form-wide {
+  max-width: 900px;
+  width: 100%;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.form-label {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: var(--font-medium);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-wide);
+  color: var(--color-text-secondary);
+}
+
+.form-control {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 14px;
+  border-radius: 11px;
+  border: 1px solid var(--color-border);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+  transition: border-color var(--transition-fast), background-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.form-control:hover:not(:disabled) {
+  border-color: var(--color-border-strong);
+}
+
+.form-control:focus,
+.form-control:focus-visible {
+  outline: none;
+  border-color: var(--color-text);
+  background-color: var(--color-bg);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.08);
+}
+
+:root[data-theme='light'] .form-control:focus,
+:root[data-theme='light'] .form-control:focus-visible {
+  box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.07);
+}
+
+.form-control::placeholder {
+  color: var(--color-muted);
+}
+
+.form-control:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.form-control-compact {
+  min-height: 40px;
+  font-size: var(--text-xs);
+  padding: 0 12px;
+}
+
+textarea.form-control {
+  min-height: 108px;
+  padding: 12px 14px;
+  resize: vertical;
+}
+
+/* Custom monochrome select arrow */
+select.form-control {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 38px;
+  cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23a1a1a1' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  background-size: 14px;
+}
+
+/* Tactile monochrome checkboxes */
+input[type='checkbox'] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  border-radius: 5px;
+  border: 1px solid var(--color-border-strong);
+  background-color: transparent;
+  cursor: pointer;
+  display: inline-grid;
+  place-content: center;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
+}
+
+input[type='checkbox']::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  transform: scale(0);
+  transition: transform 140ms var(--ease-out);
+  background-color: var(--color-button-text);
+  clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+}
+
+input[type='checkbox']:checked {
+  background-color: var(--color-text);
+  border-color: var(--color-text);
+}
+
+input[type='checkbox']:checked::before {
+  transform: scale(1);
+}
+
+/* Filter toolbar (horizontal balanced row) */
+.filter-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 190px auto;
+  gap: 12px;
+  align-items: center;
+}
+
+/* Premium File Upload Dropzone */
+.upload-zone {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: clamp(2.5rem, 6vw, 4.5rem) var(--space-6);
+  border-radius: 16px;
+  border: 1px dashed var(--color-border-strong);
+  background-color: var(--color-surface);
+  gap: var(--space-3);
+  cursor: pointer;
+  transition: border-color var(--transition-base), background-color var(--transition-base), transform var(--transition-fast);
+}
+
+.upload-zone:hover,
+.upload-zone.is-dragover {
+  border-color: var(--color-text);
+  background-color: var(--color-raised);
+}
+
+.upload-zone.is-dragover {
+  transform: scale(1.006);
+}
+
+.upload-icon-wrap {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--color-border-strong);
+  background-color: var(--color-raised);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text);
+  margin-bottom: var(--space-1);
+}
+
+.upload-icon {
+  width: 22px;
+  height: 22px;
+}
+
+.upload-heading {
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 4vw, 3rem);
+  line-height: 0.92;
+  font-weight: 700;
+  color: var(--color-text);
+  margin: 0;
+}
+
+.upload-subtitle {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.upload-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.upload-formats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: var(--space-1);
+}
+
+.upload-selected {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--color-border-strong);
+  background-color: var(--color-raised);
+}
+
+.upload-selected-meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.upload-selected-name {
+  font-size: var(--text-sm);
+  font-weight: var(--font-medium);
+  color: var(--color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.upload-selected-size {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--color-muted);
+}
+
+#upload-actions {
+  justify-content: center;
+}
+
+@media (max-width: 767px) {
+  .filter-bar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

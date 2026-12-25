@@ -1,0 +1,21 @@
+# Environment Variables
+Template: [.env.example](../.env.example). Validated at startup; values are never printed.
+
+| Variable | Process | Required when |
+|---|---|---|
+| NODE_ENV, PORT, APP_BASE_URL | web | always (defaults for first two) |
+| MONGODB_URI, SESSION_SECRET | web | always (from phases 03, 04) |
+| LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET | both | voice (phase 12+) |
+| AGENT_NAME | both | default `docucall-agent` (in `src/config/env.js` and `.env.example`) |
+| INTERNAL_API_TOKEN | both | phase 12+ |
+| WEB_INTERNAL_URL | agent | phase 12+ |
+| EMBEDDING_PROVIDER (web), LLM_PROVIDER (both), STT_PROVIDER, TTS_PROVIDER (agent) | | default mock; production refuses mock |
+| GEMINI_API_KEY | both | gemini selected |
+| GEMINI_EMBEDDING_MODEL | web | default gemini-embedding-2 |
+| GEMINI_LLM_MODEL | both | gemini LLM; choose a current Flash/Flash-Lite ID from official docs |
+| SARVAM_API_KEY | agent | sarvam selected |
+| STORAGE_DIR, MAX_UPLOAD_BYTES, EMBEDDING_DIMS, VECTOR_STORE, RETRIEVAL_MIN_SCORE | web | optional |
+| DEFAULT_LANGUAGE | both | optional |
+| TOKEN_TTL_SECONDS, MAX_SESSION_SECONDS, IDLE_TIMEOUT_SECONDS, TRANSCRIPT_RETENTION_DAYS | web (agent reads limits from context) | optional |
+
+**Removed:** TELEPHONY_MODE, ALLOW_REAL_CALLS, LIVEKIT_SIP_TRUNK_ID, SIP_ALLOWED_NUMBERS, CALL_WINDOW, MAX_CONCURRENT_CALLS, RINGING_TIMEOUT_SECONDS, MAX_CALL_SECONDS, PHONE_ENC_KEY, PHONE_HMAC_KEY, ORG_NAME.

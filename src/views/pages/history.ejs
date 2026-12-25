@@ -1,0 +1,68 @@
+<section class="stack-lg" aria-labelledby="history-heading" data-page="history-list">
+  <div class="page-header">
+    <div>
+      <p class="eyebrow">Archive &middot; Transcripts</p>
+      <h1 id="history-heading" data-reveal="lines">Conversation History</h1>
+      <p class="page-subtitle">Browse past voice sessions, durations, languages, and transcripts.</p>
+    </div>
+    <div class="cluster">
+      <span id="history-total-badge" class="badge mono" hidden>0 sessions</span>
+      <a href="/voice" class="btn btn-primary" data-cursor="interactive" data-cursor-label="NEW">New session</a>
+    </div>
+  </div>
+
+  <form id="history-filter-form" class="history-toolbar" role="search">
+    <label class="sr-only" for="history-search">Search conversations</label>
+    <input
+      id="history-search"
+      type="search"
+      class="form-control form-control-compact"
+      placeholder="Search by document or session ID..."
+    />
+    <label class="sr-only" for="history-status">Filter by status</label>
+    <select id="history-status" name="status" class="form-control form-control-compact">
+      <option value="">All statuses</option>
+      <option value="completed">Completed</option>
+      <option value="active">Active</option>
+      <option value="failed">Failed</option>
+      <option value="expired">Expired</option>
+    </select>
+    <label class="sr-only" for="history-sort">Sort conversations</label>
+    <select id="history-sort" name="sort" class="form-control form-control-compact">
+      <option value="-createdAt">Newest first</option>
+      <option value="createdAt">Oldest first</option>
+    </select>
+    <button type="submit" class="btn btn-secondary">Apply</button>
+  </form>
+
+  <div id="history-loading" hidden>
+    <%- include('../partials/loading', { heading: 'Loading sessions', message: 'Fetching conversation history.' }) %>
+  </div>
+
+  <div id="history-error" hidden>
+    <%- include('../partials/error', { heading: 'Could not load history', message: 'Please refresh and try again.' }) %>
+  </div>
+
+  <div id="history-empty" hidden>
+    <%- include('../partials/empty', {
+      heading: 'No conversations yet',
+      message: 'Completed voice sessions and transcripts will appear here once sessions are recorded.',
+      actionHref: '/voice',
+      actionLabel: 'Open Voice Assistant'
+    }) %>
+  </div>
+
+  <div id="history-search-empty" class="state-panel" hidden>
+    <h2 class="state-title">No matching conversations</h2>
+    <p class="state-description">Try a different search term or reset your status filter.</p>
+  </div>
+
+  <div id="history-list" class="history-grid" hidden></div>
+
+  <nav id="history-pagination" class="history-pagination" aria-label="History pagination" hidden>
+    <button id="history-prev-btn" type="button" class="btn btn-secondary">Previous</button>
+    <span id="history-page-info" class="badge mono">Page 1 of 1</span>
+    <button id="history-next-btn" type="button" class="btn btn-secondary">Next</button>
+  </nav>
+</section>
+<script src="/js/history.js" defer></script>

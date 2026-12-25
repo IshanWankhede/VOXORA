@@ -1,0 +1,41 @@
+<section
+  class="stack-lg"
+  aria-labelledby="session-detail-heading"
+  data-page="session-detail"
+  data-session-id="<%= sessionId %>"
+>
+  <div class="page-header">
+    <div>
+      <h1 id="session-detail-heading">Session detail</h1>
+      <p id="session-detail-id" class="page-subtitle">Session ID: <%= sessionId %></p>
+    </div>
+    <div class="cluster">
+      <a href="/history" class="btn btn-secondary">Back to history</a>
+      <button id="session-delete-btn" type="button" class="btn btn-danger" hidden>Delete history</button>
+    </div>
+  </div>
+
+  <div id="session-detail-loading">
+    <%- include('../partials/loading', { heading: 'Loading session', message: 'Fetching session details.' }) %>
+  </div>
+
+  <div id="session-detail-error" hidden>
+    <%- include('../partials/error', { heading: 'Session not found', message: 'This session does not exist or could not be loaded.', actionHref: '/history', actionLabel: 'Back to history' }) %>
+  </div>
+
+  <div id="session-detail-card" class="card stack-sm" hidden>
+    <div class="cluster">
+      <span id="session-detail-status" class="badge">Status</span>
+      <span id="session-detail-duration" class="badge"></span>
+      <span id="session-detail-reason" class="badge" hidden></span>
+    </div>
+    <p id="session-detail-docs" class="page-subtitle"></p>
+  </div>
+
+  <section id="session-transcript-card" class="card stack-md" aria-labelledby="transcript-heading" hidden>
+    <h2 id="transcript-heading">Transcript</h2>
+    <p id="session-transcript-empty" class="page-subtitle" hidden>No transcript messages recorded for this session.</p>
+    <div id="session-transcript-list" class="stack-sm"></div>
+  </section>
+</section>
+<script src="/js/history.js" defer></script>

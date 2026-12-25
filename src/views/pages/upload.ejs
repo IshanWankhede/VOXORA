@@ -1,0 +1,50 @@
+<section class="stack-lg" aria-labelledby="upload-heading" data-page="documents-upload">
+  <div class="page-header">
+    <div>
+      <p class="eyebrow">Ingest &middot; Embed &middot; Index</p>
+      <h1 id="upload-heading" data-reveal="lines">Upload document</h1>
+      <p class="page-subtitle">Upload PDF, DOCX, or TXT files (up to 10 MB each).</p>
+    </div>
+    <a href="/documents" class="btn btn-secondary">Back to documents</a>
+  </div>
+
+  <form id="upload-form" class="form-wide stack-md" enctype="multipart/form-data">
+    <p id="upload-feedback" class="notice" role="status" hidden></p>
+    <p id="upload-error" class="notice notice-danger" role="alert" hidden></p>
+
+    <label class="upload-zone" for="upload-file" data-upload-zone data-cursor="drag" data-cursor-label="DROP">
+      <span class="upload-icon-wrap" aria-hidden="true">
+        <svg class="upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+          <polyline points="17 8 12 3 7 8" />
+          <line x1="12" x2="12" y1="3" y2="15" />
+        </svg>
+      </span>
+      <span class="upload-heading">Bring your knowledge.</span>
+      <span class="upload-subtitle">Drop a document here or click to browse files.</span>
+      <span class="upload-formats" aria-hidden="true">
+        <span class="badge">PDF</span>
+        <span class="badge">DOCX</span>
+        <span class="badge">TXT</span>
+        <span class="badge">MAX 10 MB</span>
+      </span>
+      <span class="sr-only">Choose document file</span>
+      <input id="upload-file" class="upload-input" name="file" type="file" accept=".pdf,.docx,.txt" required />
+    </label>
+
+    <div id="upload-selected" class="upload-selected" hidden>
+      <div class="upload-selected-meta">
+        <span id="upload-selected-name" class="upload-selected-name"></span>
+        <span id="upload-selected-size" class="upload-selected-size"></span>
+      </div>
+      <button id="upload-clear-btn" type="button" class="btn btn-ghost">Remove</button>
+    </div>
+
+    <div class="cluster" id="upload-actions">
+      <button id="upload-submit" type="submit" class="btn btn-primary">Upload document</button>
+      <a href="/documents" class="btn btn-ghost">Cancel</a>
+    </div>
+  </form>
+</section>
+<script src="/js/core/upload-ui.js" defer></script>
+<script src="/js/documents.js" defer></script>

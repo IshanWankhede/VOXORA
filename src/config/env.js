@@ -1,0 +1,229 @@
+'use strict';
+
+const dotenv = require('dotenv');
+const { z } = require('zod');
+
+dotenv.config({ quiet: true });
+
+const envSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+    APP_BASE_URL: z.url().default('http://localhost:3000'),
+    LOG_LEVEL: z
+      .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
+      .optional(),
+    MONGODB_URI: z.preprocess(
+      (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+      z
+        .string()
+        .refine(
+          (val) => val.startsWith('mongodb://') || val.startsWith('mongodb+srv://'),
+          'Must be a MongoDB connection URI'
+        )
+        .optional()
+    ),
+    SESSION_SECRET: z.preprocess(
+      (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+      z.string().min(16).optional()
+    ),
+    STORAGE_DIR: z.string().min(1).default('./storage'),
+    MAX_UPLOAD_BYTES: z.coerce.number().int().min(1).max(50 * 1024 * 1024).default(10485760),
+    EMBEDDING_PROVIDER: z.enum(['mock', 'gemini']).default('mock'),
+    EMBEDDING_DIMS: z.coerce.number().int().min(1).max(4096).default(768),
+    GEMINI_API_KEY: z.preprocess(
+      (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+      z.string().min(1).optional()
+    ),
+    GEMINI_EMBEDDING_MODEL: z.string().min(1).default('gemini-embedding-2'),
+    LLM_PROVIDER: z.enum(['mock', 'gemini']).default('mock'),
+    GEMINI_LLM_MODEL: z.preprocess(
+      (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+      z.string().min(1).optional()
+    ),
+    VECTOR_STORE: z.enum(['memory', 'atlas']).default('memory'),
+    RETRIEVAL_MIN_SCORE: z.coerce.number().min(0).max(1).default(0.65),
+    LIVEKIT_URL: z.preprocess(
+      (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+      z.string().min(1).optional()
+    ),
+    LIVEKIT_API_KEY: z.preprocess(
+      (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+      z.string().min(1).optional()
+    ),
+    LIVEKIT_API_SECRET: z.preprocess(
+      (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+      z.string().min(1).optional()
+    ),
+    AGENT_NAME: z.string().min(1).default('docucall-agent'),
+    INTERNAL_API_TOKEN: z.preprocess(
+      (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+      z.string().min(32).optional()
+    ),
+    WEB_INTERNAL_URL: z.url().default('http://localhost:3000'),
+    STT_PROVIDER: z.enum(['mock', 'sarvam']).default('mock'),
+    TTS_PROVIDER: z.enum(['mock', 'sarvam']).default('mock'),
+    SARVAM_API_KEY: z.preprocess(
+      (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+      z.string().min(1).optional()
+    ),
+    DEFAULT_LANGUAGE: z.enum(['en-IN', 'hi-IN', 'mr-IN']).default('en-IN'),
+    TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(600),
+    MAX_SESSION_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
+    IDLE_TIMEOUT_SECONDS: z.coerce.number().int().min(30).max(600).default(120),
+    TRANSCRIPT_RETENTION_DAYS: z.coerce.number().int().min(1).max(365).default(30),
+  })
+  .superRefine((data, ctx) => {
+    if (data.NODE_ENV === 'production' && !data.MONGODB_URI) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MONGODB_URI'],
+        message: 'MONGODB_URI is required in production',
+      });
+    }
+    if (data.NODE_ENV === 'production' && !data.SESSION_SECRET) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['SESSION_SECRET'],
+        message: 'SESSION_SECRET is required in production',
+      });
+    }
+    if (data.NODE_ENV === 'production' && data.EMBEDDING_PROVIDER === 'mock') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['EMBEDDING_PROVIDER'],
+        message: 'Mock embedding provider is not allowed in production',
+      });
+    }
+    if (data.NODE_ENV === 'production' && data.LLM_PROVIDER === 'mock') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['LLM_PROVIDER'],
+        message: 'Mock LLM provider is not allowed in production',
+      });
+    }
+    if (
+      data.NODE_ENV === 'production' &&
+      (data.LIVEKIT_API_KEY === 'devkey' || data.LIVEKIT_API_SECRET === 'secret')
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['LIVEKIT_API_KEY'],
+        message: 'LiveKit dev keys are not allowed in production',
+      });
+    }
+    if (
+      (data.EMBEDDING_PROVIDER === 'gemini' || data.LLM_PROVIDER === 'gemini') &&
+      !data.GEMINI_API_KEY
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['GEMINI_API_KEY'],
+        message: 'GEMINI_API_KEY is required when a Gemini provider is selected',
+      });
+    }
+    if (
+      (data.STT_PROVIDER === 'sarvam' || data.TTS_PROVIDER === 'sarvam') &&
+      !data.SARVAM_API_KEY
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['SARVAM_API_KEY'],
+        message: 'SARVAM_API_KEY is required when Sarvam provider is selected',
+      });
+    }
+    if (data.NODE_ENV === 'production' && data.STT_PROVIDER === 'mock') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['STT_PROVIDER'],
+        message: 'Mock STT provider is not allowed in production',
+      });
+    }
+    if (data.NODE_ENV === 'production' && data.TTS_PROVIDER === 'mock') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['TTS_PROVIDER'],
+        message: 'Mock TTS provider is not allowed in production',
+      });
+    }
+    if (data.LLM_PROVIDER === 'gemini' && !data.GEMINI_LLM_MODEL) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['GEMINI_LLM_MODEL'],
+        message: 'GEMINI_LLM_MODEL is required when LLM_PROVIDER is gemini',
+      });
+    }
+  });
+
+/**
+ * Validate environment variables using Zod without leaking input values in errors.
+ * @param {NodeJS.ProcessEnv | Record<string, string | undefined>} [sourceEnv]
+ */
+function loadConfig(sourceEnv = process.env) {
+  const result = envSchema.safeParse(sourceEnv);
+
+  if (!result.success) {
+    const fields = [...new Set(result.error.issues.map((issue) => issue.path.join('.') || 'unknown'))];
+    const message = `Invalid environment configuration for: ${fields.join(', ')}`;
+    throw new Error(message);
+  }
+
+  const parsed = result.data;
+  const resolvedLogLevel = parsed.LOG_LEVEL || (parsed.NODE_ENV === 'test' ? 'silent' : 'info');
+
+  return Object.freeze({
+    NODE_ENV: parsed.NODE_ENV,
+    PORT: parsed.PORT,
+    APP_BASE_URL: parsed.APP_BASE_URL,
+    LOG_LEVEL: resolvedLogLevel,
+    MONGODB_URI: parsed.MONGODB_URI,
+    SESSION_SECRET: parsed.SESSION_SECRET,
+    STORAGE_DIR: parsed.STORAGE_DIR,
+    MAX_UPLOAD_BYTES: parsed.MAX_UPLOAD_BYTES,
+    EMBEDDING_PROVIDER: parsed.EMBEDDING_PROVIDER,
+    EMBEDDING_DIMS: parsed.EMBEDDING_DIMS,
+    GEMINI_API_KEY: parsed.GEMINI_API_KEY,
+    GEMINI_EMBEDDING_MODEL: parsed.GEMINI_EMBEDDING_MODEL,
+    LLM_PROVIDER: parsed.LLM_PROVIDER,
+    GEMINI_LLM_MODEL: parsed.GEMINI_LLM_MODEL,
+    VECTOR_STORE: parsed.VECTOR_STORE,
+    RETRIEVAL_MIN_SCORE: parsed.RETRIEVAL_MIN_SCORE,
+    LIVEKIT_URL: parsed.LIVEKIT_URL,
+    LIVEKIT_API_KEY: parsed.LIVEKIT_API_KEY,
+    LIVEKIT_API_SECRET: parsed.LIVEKIT_API_SECRET,
+    AGENT_NAME: parsed.AGENT_NAME,
+    INTERNAL_API_TOKEN: parsed.INTERNAL_API_TOKEN,
+    WEB_INTERNAL_URL: parsed.WEB_INTERNAL_URL,
+    STT_PROVIDER: parsed.STT_PROVIDER,
+    TTS_PROVIDER: parsed.TTS_PROVIDER,
+    SARVAM_API_KEY: parsed.SARVAM_API_KEY,
+    DEFAULT_LANGUAGE: parsed.DEFAULT_LANGUAGE,
+    TOKEN_TTL_SECONDS: parsed.TOKEN_TTL_SECONDS,
+    MAX_SESSION_SECONDS: parsed.MAX_SESSION_SECONDS,
+    IDLE_TIMEOUT_SECONDS: parsed.IDLE_TIMEOUT_SECONDS,
+    TRANSCRIPT_RETENTION_DAYS: parsed.TRANSCRIPT_RETENTION_DAYS,
+  });
+}
+
+function assertAgentEnv(config = env) {
+  const missing = [];
+  if (!config.LIVEKIT_URL) {
+    missing.push('LIVEKIT_URL');
+  }
+  if (!config.LIVEKIT_API_KEY) {
+    missing.push('LIVEKIT_API_KEY');
+  }
+  if (!config.LIVEKIT_API_SECRET) {
+    missing.push('LIVEKIT_API_SECRET');
+  }
+  if (!config.INTERNAL_API_TOKEN) {
+    missing.push('INTERNAL_API_TOKEN');
+  }
+  if (missing.length > 0) {
+    throw new Error(`Missing required agent environment variables: ${missing.join(', ')}`);
+  }
+}
+
+const env = loadConfig(process.env);
+
+module.exports = { env, loadConfig, assertAgentEnv };

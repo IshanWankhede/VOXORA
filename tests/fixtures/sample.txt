@@ -1,0 +1,2 @@
+DocuCall AI test fixture document.
+This file contains valid UTF-8 text including Devanagari: नमस्कार.

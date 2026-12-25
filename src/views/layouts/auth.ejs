@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <%- include('../partials/head', { title }) %>
+  </head>
+  <body data-page-view="login">
+    <%- include('../partials/intro') %>
+    <%- include('../partials/atmosphere') %>
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+    <main id="main-content" class="auth-shell" tabindex="-1">
+      <%- include('../pages/' + pageView) %>
+    </main>
+    <%- include('../partials/scripts') %>
+  </body>
+</html>

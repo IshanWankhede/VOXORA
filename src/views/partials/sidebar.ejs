@@ -1,0 +1,40 @@
+<aside id="sidebar" class="sidebar" aria-label="Main navigation">
+  <div class="sidebar-brand">
+    <a href="/" class="brand-link">
+      <span class="brand-dot" aria-hidden="true"></span>
+      <span>VOXORA</span>
+    </a>
+    <button
+      id="drawer-close-btn"
+      type="button"
+      class="btn btn-ghost sidebar-close"
+      aria-label="Close navigation menu"
+    >
+      Close
+    </button>
+  </div>
+
+  <nav class="sidebar-nav" aria-label="Primary">
+    <% navItems.forEach((item) => { %>
+      <a
+        href="<%= item.href %>"
+        class="nav-link"
+        <% if (activeNav === item.id) { %>aria-current="page"<% } %>
+      >
+        <span><%= item.label %></span>
+      </a>
+    <% }) %>
+  </nav>
+
+  <div class="sidebar-footer">
+    <div class="sidebar-meta">
+      <span>VOICE</span>
+      <span>WEBRTC</span>
+    </div>
+    <div class="sidebar-meta">
+      <span>MODE</span>
+      <span>GROUNDED RAG</span>
+    </div>
+  </div>
+</aside>
+<div id="drawer-backdrop" class="drawer-backdrop" aria-hidden="true"></div>

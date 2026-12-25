@@ -1,0 +1,7 @@
+<div class="state-panel state-panel-error" role="alert">
+  <p class="state-title"><%= typeof heading === 'string' && heading ? heading : 'Something went wrong' %></p>
+  <p class="state-description"><%= typeof message === 'string' && message ? message : 'Unable to load this section right now. Please try again.' %></p>
+  <% if (typeof actionHref === 'string' && actionHref && typeof actionLabel === 'string' && actionLabel) { %>
+    <a href="<%= actionHref %>" class="btn btn-secondary"><%= actionLabel %></a>
+  <% } %>
+</div>

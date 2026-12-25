@@ -1,0 +1,29 @@
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="topbar-left">
+      <a href="/" class="brand-link" aria-label="VOXORA Home">
+        <svg class="brand-mark" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" aria-hidden="true">
+          <path d="M10 15C17 15 21.5 29 32 49" />
+          <path d="M54 15C47 15 42.5 29 32 49" />
+          <circle cx="32" cy="52" r="2.6" fill="currentColor" stroke="none" />
+        </svg>
+        <span>VOXORA</span>
+      </a>
+      <span class="topbar-sep" aria-hidden="true">/</span>
+      <p class="topbar-title"><%= title %></p>
+    </div>
+    <div class="topbar-actions">
+      <button id="cmd-open-btn" type="button" class="cmd-pill" aria-label="Open command palette">
+        <span class="cmd-pill-label">Search</span>
+        <kbd>Ctrl K</kbd>
+      </button>
+      <button id="theme-toggle-btn" type="button" class="theme-toggle" aria-label="Switch theme" title="Switch theme">
+        ◐
+      </button>
+      <% if (typeof currentAdmin === 'object' && currentAdmin && currentAdmin.name) { %>
+        <span class="badge topbar-role"><%= currentAdmin.name %></span>
+        <button id="logout-btn" type="button" class="btn btn-ghost">Sign out</button>
+      <% } %>
+    </div>
+  </div>
+</header>

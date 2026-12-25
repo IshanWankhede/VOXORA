@@ -1,0 +1,67 @@
+<section
+  class="stack-lg"
+  aria-labelledby="document-detail-heading"
+  data-page="document-detail"
+  data-document-id="<%= documentId %>"
+>
+  <div class="page-header">
+    <div>
+      <h1 id="document-detail-heading">Document detail</h1>
+      <p id="doc-detail-name" class="page-subtitle">Document ID: <%= documentId %></p>
+    </div>
+    <div class="cluster">
+      <a href="/documents" class="btn btn-secondary">Back to documents</a>
+      <button id="doc-reprocess-btn" type="button" class="btn btn-secondary" hidden>Reprocess</button>
+      <button id="doc-delete-btn" type="button" class="btn btn-danger" hidden>Delete</button>
+    </div>
+  </div>
+
+  <div id="doc-detail-loading">
+    <%- include('../partials/loading', { heading: 'Loading document', message: 'Fetching document details.' }) %>
+  </div>
+
+  <div id="doc-detail-error" hidden>
+    <%- include('../partials/error', { heading: 'Document not found', message: 'This document does not exist or could not be loaded.', actionHref: '/documents', actionLabel: 'Back to documents' }) %>
+  </div>
+
+  <div id="doc-detail-card" class="card stack-sm" hidden>
+    <div class="cluster">
+      <span id="doc-detail-status" class="badge">Status</span>
+      <span id="doc-detail-stage" class="badge" hidden></span>
+      <span id="doc-detail-mime" class="badge"></span>
+      <span id="doc-detail-size" class="badge"></span>
+    </div>
+    <p id="doc-detail-meta" class="page-subtitle"></p>
+    <p id="doc-detail-warnings" class="notice notice-warn" hidden></p>
+    <p id="doc-detail-failure" class="notice notice-danger" role="alert" hidden></p>
+  </div>
+
+  <section id="doc-preview-card" class="card stack-sm" aria-labelledby="doc-preview-heading" hidden>
+    <h2 id="doc-preview-heading">Extracted text preview</h2>
+    <pre id="doc-preview-text" class="page-subtitle"></pre>
+  </section>
+
+  <section id="doc-chunks-card" class="card stack-sm" aria-labelledby="doc-chunks-heading" hidden>
+    <h2 id="doc-chunks-heading">Indexed chunks</h2>
+    <div id="doc-chunks-list" class="stack-sm"></div>
+  </section>
+
+  <section id="doc-search-card" class="card stack-md" aria-labelledby="doc-search-heading" hidden>
+    <h2 id="doc-search-heading">Test semantic search</h2>
+    <form id="doc-search-form" class="cluster">
+      <label class="sr-only" for="doc-search-query">Search query</label>
+      <input
+        id="doc-search-query"
+        name="query"
+        type="search"
+        class="form-control"
+        placeholder="Ask a question to test retrieval"
+        required
+      />
+      <button type="submit" class="btn btn-primary">Search</button>
+    </form>
+    <p id="doc-search-empty" class="page-subtitle" hidden>No matching chunks found above threshold.</p>
+    <div id="doc-search-results" class="stack-sm"></div>
+  </section>
+</section>
+<script src="/js/documents.js" defer></script>

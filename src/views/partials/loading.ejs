@@ -1,0 +1,5 @@
+<div class="state-panel" role="status" aria-live="polite" aria-busy="true">
+  <span class="spinner" aria-hidden="true"></span>
+  <p class="state-title"><%= typeof heading === 'string' && heading ? heading : 'Loading' %></p>
+  <p class="state-description"><%= typeof message === 'string' && message ? message : 'Please wait while content loads.' %></p>
+</div>

@@ -1,0 +1,50 @@
+<section class="stack-lg" aria-labelledby="documents-heading" data-page="documents-list">
+  <div class="page-header">
+    <div>
+      <p class="eyebrow">Knowledge base</p>
+      <h1 id="documents-heading" data-reveal="lines">Documents</h1>
+      <p class="page-subtitle">PDF, DOCX, and TXT files used to ground voice assistant answers.</p>
+    </div>
+    <a href="/documents/upload" class="btn btn-primary">Upload document</a>
+  </div>
+
+  <form id="documents-filter-form" class="filter-bar" role="search">
+    <label class="sr-only" for="document-search">Search documents</label>
+    <input
+      id="document-search"
+      name="q"
+      type="search"
+      class="form-control form-control-compact"
+      placeholder="Search documents..."
+    />
+    <label class="sr-only" for="document-status">Filter by status</label>
+    <select id="document-status" name="status" class="form-control form-control-compact">
+      <option value="">All statuses</option>
+      <option value="queued">Queued</option>
+      <option value="processing">Processing</option>
+      <option value="ready">Ready</option>
+      <option value="failed">Failed</option>
+    </select>
+    <button type="submit" class="btn btn-secondary">Filter</button>
+  </form>
+
+  <div id="documents-loading" hidden>
+    <%- include('../partials/loading', { heading: 'Loading documents', message: 'Fetching your documents.' }) %>
+  </div>
+
+  <div id="documents-error" hidden>
+    <%- include('../partials/error', { heading: 'Could not load documents', message: 'Please refresh and try again.' }) %>
+  </div>
+
+  <div id="documents-empty">
+    <%- include('../partials/empty', {
+      heading: 'No documents uploaded',
+      message: 'Upload a PDF, DOCX, or TXT file to index it for document-grounded voice conversations.',
+      actionHref: '/documents/upload',
+      actionLabel: 'Upload document'
+    }) %>
+  </div>
+
+  <div id="documents-list" class="stack-md" hidden></div>
+</section>
+<script src="/js/documents.js" defer></script>

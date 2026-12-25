@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <%- include('../partials/head', { title }) %>
+  </head>
+  <body data-page-view="<%= pageView %>">
+    <%- include('../partials/intro') %>
+    <%- include('../partials/atmosphere') %>
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+    <div class="app-shell">
+      <%- include('../partials/topbar', { title }) %>
+      <main id="main-content" class="page-content" tabindex="-1">
+        <%- include('../pages/' + pageView) %>
+      </main>
+      <%- include('../partials/dock', { activeNav }) %>
+    </div>
+    <%- include('../partials/scripts') %>
+  </body>
+</html>

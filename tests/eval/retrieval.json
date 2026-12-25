@@ -1,0 +1,27 @@
+{
+  "documents": [
+    {
+      "id": "admissions",
+      "title": "admissions.pdf",
+      "text": "Admissions deadline for the 2026 academic year is 31 December 2026. Entrance exam is held on 15 January 2027. प्रवेश प्रक्रिया अंतिम तारीख ३१ डिसेंबर २०२६."
+    },
+    {
+      "id": "fees",
+      "title": "fees.pdf",
+      "text": "Annual tuition fee is ₹50,000 payable in two installments of ₹25,000 each. Hostel fee is ₹18,000 per semester. वार्षिक शुल्क ₹50,000 आहे."
+    },
+    {
+      "id": "library",
+      "title": "library.txt",
+      "text": "The central library is open Monday to Saturday from 8 AM to 8 PM. Students may borrow up to 4 books for 14 days."
+    }
+  ],
+  "queries": [
+    { "language": "en-IN", "query": "What is the admissions deadline?", "expectedDocId": "admissions" },
+    { "language": "en-IN", "query": "How much is the tuition fee?", "expectedDocId": "fees" },
+    { "language": "en-IN", "query": "When is the library open?", "expectedDocId": "library" },
+    { "language": "mr-IN", "query": "प्रवेश प्रक्रिया अंतिम तारीख काय आहे?", "expectedDocId": "admissions" },
+    { "language": "hi-IN", "query": "वार्षिक शुल्क कितना है?", "expectedDocId": "fees" },
+    { "language": "en-IN", "query": "What is the weather in Tokyo tomorrow?", "expectedDocId": null }
+  ]
+}

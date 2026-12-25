@@ -1,0 +1,47 @@
+<section class="auth-card" aria-labelledby="login-heading">
+  <div class="auth-brand">
+    <svg class="brand-mark" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" aria-hidden="true">
+      <path d="M10 15C17 15 21.5 29 32 49" />
+      <path d="M54 15C47 15 42.5 29 32 49" />
+      <circle cx="32" cy="52" r="2.6" fill="currentColor" stroke="none" />
+    </svg>
+    <span>VOXORA</span>
+  </div>
+  <p class="eyebrow">Your documents. Your voice. Your intelligence.</p>
+  <h1 id="login-heading" data-reveal="lines">
+    <span class="editorial-line"><span class="editorial-line-inner">Knowledge into</span></span>
+    <span class="editorial-line"><span class="editorial-line-inner"><span class="display-accent">conversation.</span></span></span>
+  </h1>
+  <p class="page-subtitle">Sign in to manage documents and start voice sessions.</p>
+
+  <form id="login-form" class="stack-md" action="/api/v1/auth/login" method="post" novalidate>
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+    <p id="login-error" class="notice notice-danger" role="alert" hidden></p>
+    <div class="form-field">
+      <label class="form-label" for="login-email">Email</label>
+      <input
+        id="login-email"
+        name="email"
+        type="email"
+        class="form-control"
+        autocomplete="email"
+        placeholder="name@example.com"
+        required
+      />
+    </div>
+    <div class="form-field">
+      <label class="form-label" for="login-password">Password</label>
+      <input
+        id="login-password"
+        name="password"
+        type="password"
+        class="form-control"
+        autocomplete="current-password"
+        placeholder="Enter password"
+        required
+      />
+    </div>
+    <button id="login-submit" type="submit" class="btn btn-primary btn-full">Sign in</button>
+  </form>
+</section>
+<script src="/js/login.js" defer></script>
