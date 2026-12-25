@@ -9,13 +9,14 @@
   </div>
   <p class="eyebrow">Your documents. Your voice. Your intelligence.</p>
   <h1 id="login-heading" data-reveal="lines">
-    <span class="editorial-line"><span class="editorial-line-inner">Knowledge into</span></span>
-    <span class="editorial-line"><span class="editorial-line-inner"><span class="display-accent">conversation.</span></span></span>
+    <span class="editorial-line"><span class="editorial-line-inner">Welcome</span></span>
+    <span class="editorial-line"><span class="editorial-line-inner"><span class="display-accent">back.</span></span></span>
   </h1>
-  <p class="page-subtitle">Sign in to manage documents and start voice sessions.</p>
+  <p class="page-subtitle">Your knowledge is waiting to speak.</p>
 
   <form id="login-form" class="stack-md" action="/api/v1/auth/login" method="post" novalidate>
     <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+    <input type="hidden" name="next" value="<%= typeof nextUrl === 'string' ? nextUrl : '/' %>" />
     <p id="login-error" class="notice notice-danger" role="alert" hidden></p>
     <div class="form-field">
       <label class="form-label" for="login-email">Email</label>
@@ -31,17 +32,38 @@
     </div>
     <div class="form-field">
       <label class="form-label" for="login-password">Password</label>
-      <input
-        id="login-password"
-        name="password"
-        type="password"
-        class="form-control"
-        autocomplete="current-password"
-        placeholder="Enter password"
-        required
-      />
+      <div class="password-wrap">
+        <input
+          id="login-password"
+          name="password"
+          type="password"
+          class="form-control"
+          autocomplete="current-password"
+          placeholder="Enter password"
+          required
+        />
+        <button
+          type="button"
+          class="password-toggle"
+          data-toggle-password="login-password"
+          aria-label="Show password"
+          aria-pressed="false"
+        >Show</button>
+      </div>
+    </div>
+    <div class="form-row-between">
+      <label class="checkbox-label" for="login-remember">
+        <input id="login-remember" name="rememberMe" type="checkbox" />
+        <span>Remember me for 7 days</span>
+      </label>
+      <a href="/forgot-password" class="auth-link">Forgot password?</a>
     </div>
     <button id="login-submit" type="submit" class="btn btn-primary btn-full">Sign in</button>
   </form>
+
+  <div class="auth-footer">
+    <span>Don&rsquo;t have an account?</span>
+    <a href="/register" class="auth-link">Create one</a>
+  </div>
 </section>
 <script src="/js/login.js" defer></script>

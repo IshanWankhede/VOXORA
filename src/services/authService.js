@@ -26,6 +26,8 @@ function toSafeAdmin(doc) {
     id: String(doc._id),
     email: doc.email,
     name: doc.name,
+    role: doc.role || 'user',
+    createdAt: doc.createdAt ? doc.createdAt.toISOString() : undefined,
   };
 }
 
@@ -69,6 +71,7 @@ async function createAdmin({ email, name, password }) {
       email: normalizedEmail,
       name: normalizedName,
       passwordHash,
+      role: 'admin',
       active: true,
     });
     return toSafeAdmin(admin);
@@ -78,6 +81,72 @@ async function createAdmin({ email, name, password }) {
     }
     throw err;
   }
+}
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+async function registerUser({ name, email, password, confirmPassword, acceptTerms }) {
+  const normalizedEmail = String(email || '').trim().toLowerCase();
+  const normalizedName = String(name || '').trim();
+
+  if (!normalizedName || normalizedName.length > 80) {
+    throw new AppError('VALIDATION_ERROR', 400, 'Full name must be between 1 and 80 characters');
+  }
+  if (!normalizedEmail || normalizedEmail.length > 254 || !EMAIL_RE.test(normalizedEmail)) {
+    throw new AppError('VALIDATION_ERROR', 400, 'A valid email address is required');
+  }
+  if (typeof password !== 'string' || password.length < MIN_PASSWORD_LENGTH) {
+    throw new AppError(
+      'VALIDATION_ERROR',
+      400,
+      `Password must be at least ${MIN_PASSWORD_LENGTH} characters long`
+    );
+  }
+  if (password !== confirmPassword) {
+    throw new AppError('VALIDATION_ERROR', 400, 'Passwords do not match');
+  }
+  if (acceptTerms !== true) {
+    throw new AppError('VALIDATION_ERROR', 400, 'You must accept the Terms and Conditions');
+  }
+
+  const passwordHash = await hashPassword(password);
+
+  try {
+    const user = await Admin.create({
+      email: normalizedEmail,
+      name: normalizedName,
+      passwordHash,
+      role: 'user',
+      acceptedTermsAt: new Date(),
+      active: true,
+    });
+    return toSafeAdmin(user);
+  } catch (err) {
+    if (err && err.code === 11000) {
+      throw new AppError('DUPLICATE_ACCOUNT', 409, 'An account with this email already exists');
+    }
+    throw err;
+  }
+}
+
+async function updateProfile({ userId, name }) {
+  if (!userId || !mongoose.isValidObjectId(userId)) {
+    throw new AppError('UNAUTHENTICATED', 401, 'Authentication required');
+  }
+  const normalizedName = String(name || '').trim();
+  if (!normalizedName || normalizedName.length > 80) {
+    throw new AppError('VALIDATION_ERROR', 400, 'Full name must be between 1 and 80 characters');
+  }
+
+  const user = await Admin.findOneAndUpdate(
+    { _id: userId, active: true },
+    { $set: { name: normalizedName } },
+    { returnDocument: 'after', runValidators: true }
+  );
+  if (!user) {
+    throw new AppError('UNAUTHENTICATED', 401, 'Authentication required');
+  }
+  return toSafeAdmin(user);
 }
 
 async function authenticate({ email, password }) {
@@ -183,6 +252,8 @@ module.exports = {
   hashPassword,
   verifyPassword,
   createAdmin,
+  registerUser,
+  updateProfile,
   authenticate,
   getAdminById,
   changePassword,

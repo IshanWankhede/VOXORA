@@ -29,18 +29,20 @@ const ref = (name) => ({ type: Schema.Types.ObjectId, ref: name, required: true 
 ```
 
 ## admins
-Login identities. Unique `email`.
+User & admin login identities. Unique `email`.
 ```js
 new Schema({
   email: { type: String, required: true, unique: true, lowercase: true, trim: true },
   passwordHash: { type: String, required: true, select: false },
   name: { type: String, required: true, maxlength: 80 },
+  role: { type: String, enum: ['user', 'admin'], default: 'user' },
+  acceptedTermsAt: Date,
   active: { type: Boolean, default: true },
   failedLogins: { type: Number, default: 0 },
   lockedUntil: Date, lastLoginAt: Date
 }, opts);
 ```
-Example: `{"email":"admin@example.com","name":"Admin","active":true}`
+Example: `{"email":"user@example.com","name":"Alice","role":"user","active":true}`
 
 ## documents
 File metadata and processing job.

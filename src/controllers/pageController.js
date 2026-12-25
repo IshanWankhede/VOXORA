@@ -4,6 +4,8 @@ const mongoose = require('mongoose');
 const Document = require('../models/Document');
 const VoiceSession = require('../models/VoiceSession');
 const { getDashboardAnalytics } = require('../services/analyticsService');
+const authService = require('../services/authService');
+const { sanitizeReturnUrl } = require('../middleware/requireAuth');
 const { env } = require('../config/env');
 
 const NAV_ITEMS = Object.freeze([
@@ -24,10 +26,25 @@ function renderMain(res, { title, activeNav, pageView, extra = {} }) {
   });
 }
 
-function renderLogin(_req, res) {
+function renderLogin(req, res) {
   return res.render('layouts/auth', {
     title: 'Sign in',
     pageView: 'login',
+    nextUrl: sanitizeReturnUrl(req.query.next),
+  });
+}
+
+function renderRegister(_req, res) {
+  return res.render('layouts/auth', {
+    title: 'Create account',
+    pageView: 'register',
+  });
+}
+
+function renderForgotPassword(_req, res) {
+  return res.render('layouts/auth', {
+    title: 'Forgot password',
+    pageView: 'forgot-password',
   });
 }
 
@@ -48,7 +65,10 @@ async function renderOverview(req, res) {
     title: 'Overview',
     activeNav: 'overview',
     pageView: 'overview',
-    extra: { analytics },
+    extra: {
+      analytics,
+      welcomeCreated: req.query.welcome === '1',
+    },
   });
 }
 
@@ -129,19 +149,39 @@ function renderSessionDetail(req, res) {
   });
 }
 
-function renderSettings(req, res) {
+async function renderSettings(req, res) {
+  let profile = {
+    id: req.session && req.session.adminId ? req.session.adminId : '',
+    name: (req.session && req.session.adminName) || 'User',
+    email: (req.session && req.session.adminEmail) || '',
+    role: (req.session && req.session.userRole) || 'user',
+    createdAt: null,
+  };
+
+  if (mongoose.connection.readyState === 1 && req.session && req.session.adminId) {
+    try {
+      profile = await authService.getAdminById(req.session.adminId);
+    } catch {
+      // Fall back to session values if lookup fails
+    }
+  }
+
   return renderMain(res, {
     title: 'Settings',
     activeNav: 'settings',
     pageView: 'settings',
     extra: {
+      profile,
       passwordUpdated: req.query.status === 'password_updated',
+      profileUpdated: req.query.status === 'profile_updated',
     },
   });
 }
 
 module.exports = {
   renderLogin,
+  renderRegister,
+  renderForgotPassword,
   renderOverview,
   renderDocuments,
   renderUpload,

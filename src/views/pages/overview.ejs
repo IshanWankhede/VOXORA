@@ -1,4 +1,7 @@
 <section class="stack-lg" aria-labelledby="overview-heading">
+  <% if (typeof welcomeCreated !== 'undefined' && welcomeCreated) { %>
+    <p class="notice" role="status">Welcome to VOXORA. Your account is ready — upload a document to start your first voice session.</p>
+  <% } %>
   <div class="page-header">
     <div>
       <p class="eyebrow">Control room &middot; LiveKit WebRTC</p>

@@ -22,6 +22,14 @@ const adminSchema = new Schema(
       trim: true,
       maxlength: 80,
     },
+    role: {
+      type: String,
+      enum: ['user', 'admin'],
+      default: 'user',
+    },
+    acceptedTermsAt: {
+      type: Date,
+    },
     active: {
       type: Boolean,
       default: true,

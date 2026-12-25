@@ -1,14 +1,18 @@
-# Authentication
+# Authentication & Account Management
 
-- **Admins:** server-side sessions (`express-session` + `connect-mongo`). No JWT: one server-rendered app needs revocable sessions.
-- **Provisioning:** `npm run admin:create` prompts for email, name and password. No public registration.
-- **Hashing:** argon2id via the `argon2` package; minimum 12 characters for new passwords.
-- **Cookie:** `dc.sid`, HttpOnly, SameSite=Lax, Secure in production, idle 30 min (rolling), absolute 8 h.
-- **Login:** regenerate session ID; 5 failures locks 15 minutes; limiter 10 per 15 min per IP; dummy hash verify for unknown emails.
-- **CSRF:** synchronizer token (`csrf-sync`) in hidden `_csrf` field or `X-CSRF-Token`. Excluded: `/internal`, `/webhooks` (not cookie-authenticated). Multipart upload sends the token in the header, checked before Multer.
-- **Authorization:** every admin query includes `userId`.
-- **Agent:** random 32+ byte bearer token, compared with `crypto.timingSafeEqual`; internal routes bound to a private network in production where possible.
-- **Failures:** pages redirect to `/login`; APIs return 401 JSON.
-- **LiveKit tokens:** minted only by the web service after the login session and record ownership are checked. Identity `u_<userId>_<sessionId>`, one room, TTL TOKEN_TTL_SECONDS, microphone publish only, no data publish, no admin grants. A token is a bearer credential: HTTPS only, never logged or stored.
-- **Three separate credentials:** login cookie (browser to web), LiveKit token (browser to room), internal token (agent to web).
-- **Tests:** fixation, lockout, CSRF missing/wrong, expired session, cross-owner 404, token grants decoded and asserted.
+## Architecture
+- **Session-Based Authentication:** Server-side sessions via `express-session` + `connect-mongo` (`sessions` collection). No JWT is used for web authentication.
+- **Roles:** Two roles on the `Admin` model (`admins` collection):
+  - `user` — Standard account created via public registration (`GET /register`, `POST /api/v1/auth/register`).
+  - `admin` — Provisioned only via `npm run admin:create` (never assignable via public registration or profile updates).
+- **Password Hashing:** `argon2id` via `argon2`; minimum 12 characters.
+- **Cookie:** `dc.sid`, `HttpOnly`, `SameSite=Lax`, `Secure` in production, idle 30 min (rolling) / absolute 8 h (or 7 days when `rememberMe: true` is selected on login).
+
+## Flows
+- **Registration (`POST /api/v1/auth/register`):** Validates `name`, normalized `email`, `password` (`>= 12`), `confirmPassword`, and `acceptTerms === true`. Enforces unique email index (`409 DUPLICATE_ACCOUNT`), hashes password with `argon2id`, assigns `role: 'user'` server-side, regenerates session ID, and redirects to `/?welcome=1`.
+- **Login (`POST /api/v1/auth/login`):** Dummy hash verification for unknown/inactive accounts (prevents enumeration), 5 failed attempts lock for 15 minutes (`423 ACCOUNT_LOCKED`), rate-limited (10/15 min per IP), regenerates session ID, validates safe relative `next` return URL (`sanitizeReturnUrl`).
+- **Logout (`POST /api/v1/auth/logout`):** Destroys server-side session and clears `dc.sid`.
+- **Profile & Password (`PATCH /api/v1/auth/profile`, `POST /settings/profile`, `POST /settings/password`):** Users can update `name` and change their password (verifying current password and revoking all other active sessions). Email changes and automated password reset emails are not active because no email provider is configured (`/forgot-password` informs users accordingly).
+- **CSRF:** Synchronizer token (`csrf-sync`) in `_csrf` or `X-CSRF-Token`. Excluded: `/internal/v1/*`, `/webhooks/*`.
+- **Multi-User Isolation:** Every document, chunk, voice session, conversation message, and vector search query is strictly scoped by `userId` derived from the authenticated session (`req.adminId`).
+- **LiveKit Tokens:** Minted only by Express after checking session auth and document/session ownership. Identity `u_<userId>_<sessionId>`, one room, TTL `TOKEN_TTL_SECONDS`, microphone publish only.

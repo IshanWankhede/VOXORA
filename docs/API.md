@@ -14,10 +14,13 @@ Lists: `page` (1), `limit` (20, max 100), allow-listed `sort`. Common: 400 VALID
 | Endpoint | Body | Success | Errors |
 |---|---|---|---|
 | GET /api/v1/auth/csrf | | 200 `{csrfToken}` | |
-| POST /api/v1/auth/login | `{email,password}` | 200 `{admin,csrfToken}` | 401 INVALID_CREDENTIALS, 423 |
+| POST /api/v1/auth/register | `{name,email,password,confirmPassword,acceptTerms}` | 201 `{user,admin,csrfToken,redirectTo}` | 400, 403, 409 DUPLICATE_ACCOUNT |
+| POST /api/v1/auth/login | `{email,password,rememberMe?,next?}` | 200 `{admin,user,csrfToken,redirectTo}` | 401 INVALID_CREDENTIALS, 423 |
 | POST /api/v1/auth/logout | | 204 | 403 |
-| GET /api/v1/auth/me | | 200 `{id,email,name}` | 401 |
-| POST /settings/password (form) | current, new | 302 | 400, 401 |
+| GET /api/v1/auth/me | | 200 `{id,email,name,role,createdAt}` | 401 |
+| PATCH /api/v1/auth/profile | `{name}` | 200 `{id,email,name,role,createdAt}` | 400, 401, 403 |
+| POST /settings/profile (form) | `name` | 302 `/settings?status=profile_updated` | 400, 403 |
+| POST /settings/password (form) | `current, new, confirm?` | 302 `/settings?status=password_updated` | 400, 401, 403 |
 
 Example: `POST /api/v1/auth/login {"email":"a@example.com","password":"long passphrase"}` → `{"data":{"admin":{"id":"a1","name":"Admin"},"csrfToken":"x"}}`
 

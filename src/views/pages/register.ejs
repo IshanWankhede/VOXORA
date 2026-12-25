@@ -1,0 +1,106 @@
+<section class="auth-card" aria-labelledby="register-heading">
+  <div class="auth-brand">
+    <svg class="brand-mark" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" aria-hidden="true">
+      <path d="M10 15C17 15 21.5 29 32 49" />
+      <path d="M54 15C47 15 42.5 29 32 49" />
+      <circle cx="32" cy="52" r="2.6" fill="currentColor" stroke="none" />
+    </svg>
+    <span>VOXORA</span>
+  </div>
+  <p class="eyebrow">Create your account</p>
+  <h1 id="register-heading" data-reveal="lines">
+    <span class="editorial-line"><span class="editorial-line-inner">Your documents</span></span>
+    <span class="editorial-line"><span class="editorial-line-inner">deserve a <span class="display-accent">voice.</span></span></span>
+  </h1>
+  <p class="page-subtitle">Create your VOXORA account and turn your knowledge into intelligent conversations.</p>
+
+  <form id="register-form" class="stack-md" action="/api/v1/auth/register" method="post" novalidate>
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+    <p id="register-error" class="notice notice-danger" role="alert" hidden></p>
+    <div class="form-field">
+      <label class="form-label" for="register-name">Full name</label>
+      <input
+        id="register-name"
+        name="name"
+        type="text"
+        class="form-control"
+        autocomplete="name"
+        placeholder="Your full name"
+        maxlength="80"
+        required
+      />
+    </div>
+    <div class="form-field">
+      <label class="form-label" for="register-email">Email address</label>
+      <input
+        id="register-email"
+        name="email"
+        type="email"
+        class="form-control"
+        autocomplete="email"
+        placeholder="name@example.com"
+        maxlength="254"
+        required
+      />
+    </div>
+    <div class="form-field">
+      <label class="form-label" for="register-password">Password</label>
+      <div class="password-wrap">
+        <input
+          id="register-password"
+          name="password"
+          type="password"
+          class="form-control"
+          autocomplete="new-password"
+          placeholder="Minimum 12 characters"
+          minlength="12"
+          required
+        />
+        <button
+          type="button"
+          class="password-toggle"
+          data-toggle-password="register-password"
+          aria-label="Show password"
+          aria-pressed="false"
+        >Show</button>
+      </div>
+      <div class="password-req-list" aria-live="polite">
+        <span id="req-length" class="password-req-pill">12+ characters</span>
+        <span id="req-match" class="password-req-pill">Passwords match</span>
+      </div>
+    </div>
+    <div class="form-field">
+      <label class="form-label" for="register-confirm">Confirm password</label>
+      <div class="password-wrap">
+        <input
+          id="register-confirm"
+          name="confirmPassword"
+          type="password"
+          class="form-control"
+          autocomplete="new-password"
+          placeholder="Re-enter password"
+          minlength="12"
+          required
+        />
+        <button
+          type="button"
+          class="password-toggle"
+          data-toggle-password="register-confirm"
+          aria-label="Show confirm password"
+          aria-pressed="false"
+        >Show</button>
+      </div>
+    </div>
+    <label class="checkbox-label" for="register-terms">
+      <input id="register-terms" name="acceptTerms" type="checkbox" required />
+      <span>I accept the Terms and Conditions and acknowledge that uploaded documents and voice transcripts are processed to provide grounded AI responses.</span>
+    </label>
+    <button id="register-submit" type="submit" class="btn btn-primary btn-full">Create account</button>
+  </form>
+
+  <div class="auth-footer">
+    <span>Already have an account?</span>
+    <a href="/login" class="auth-link">Sign in</a>
+  </div>
+</section>
+<script src="/js/register.js" defer></script>

@@ -39,12 +39,22 @@ test('pages enforce authentication and render cleanly with strict CSP when signe
   assert.equal(/<script(?![^>]*\bsrc=)[^>]*>/i.test(loginPage.text), false);
   assert.equal(/\sstyle="/i.test(loginPage.text), false);
 
-  // All protected pages redirect signed-out users to /login
+  // All protected pages redirect signed-out users to /login (with safe next param for sub-routes)
   for (const page of PROTECTED_PAGES) {
     const res = await request(app).get(page.path);
     assert.equal(res.status, 302, `${page.path} should redirect signed out`);
-    assert.equal(res.headers.location, '/login');
+    assert.ok(
+      res.headers.location === '/login' || res.headers.location.startsWith('/login?next='),
+      `Expected redirect to /login for ${page.path}, got ${res.headers.location}`
+    );
   }
+
+  // Signed-out /register and /forgot-password render 200 HTML
+  const registerPage = await request(app).get('/register');
+  assert.equal(registerPage.status, 200);
+  assert.match(registerPage.headers['content-type'], /text\/html/);
+  const forgotPage = await request(app).get('/forgot-password');
+  assert.equal(forgotPage.status, 200);
 
   // Sign in with an agent to persist cookies
   const agent = request.agent(app);

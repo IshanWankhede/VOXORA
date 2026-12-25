@@ -1,13 +1,58 @@
 <section class="stack-lg" aria-labelledby="settings-heading">
   <div class="page-header">
     <div>
-      <p class="eyebrow">Workspace &middot; Security</p>
+      <p class="eyebrow">Account &middot; Security</p>
       <h1 id="settings-heading" data-reveal="lines">Settings</h1>
-      <p class="page-subtitle">Account and workspace preferences.</p>
+      <p class="page-subtitle">Personal profile, security, and workspace preferences.</p>
     </div>
   </div>
 
   <div class="grid-2">
+    <div class="card stack-md">
+      <div class="cluster cluster-between">
+        <h2 class="heading-flush">Personal information</h2>
+        <span class="badge mono"><%= (profile && profile.role) || 'user' %></span>
+      </div>
+      <% if (typeof profileUpdated !== 'undefined' && profileUpdated) { %>
+        <p class="notice" role="status">Profile updated successfully.</p>
+      <% } %>
+      <form class="stack-md" action="/settings/profile" method="post">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+        <div class="form-field">
+          <label class="form-label" for="profile-name">Full name</label>
+          <input
+            id="profile-name"
+            name="name"
+            type="text"
+            class="form-control"
+            value="<%= (profile && profile.name) || '' %>"
+            maxlength="80"
+            required
+          />
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="profile-email">Email address</label>
+          <input
+            id="profile-email"
+            type="email"
+            class="form-control"
+            value="<%= (profile && profile.email) || '' %>"
+            disabled
+          />
+          <p class="form-help">Email address changes require verified email delivery, which is not enabled in this deployment.</p>
+        </div>
+        <% if (profile && profile.createdAt) { %>
+          <div class="stack-sm">
+            <p class="form-label">Account created</p>
+            <p class="page-subtitle mono"><%= new Date(profile.createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) %></p>
+          </div>
+        <% } %>
+        <div class="cluster">
+          <button type="submit" class="btn btn-primary">Save profile</button>
+        </div>
+      </form>
+    </div>
+
     <div class="card stack-md">
       <h2 class="heading-flush">Password</h2>
       <% if (passwordUpdated) { %>
@@ -39,18 +84,32 @@
           />
           <p class="form-help">Minimum 12 characters. Changing your password signs out other sessions.</p>
         </div>
+        <div class="form-field">
+          <label class="form-label" for="confirm-password">Confirm new password</label>
+          <input
+            id="confirm-password"
+            name="confirm"
+            type="password"
+            class="form-control"
+            autocomplete="new-password"
+            minlength="12"
+            required
+          />
+        </div>
         <div class="cluster">
           <button type="submit" class="btn btn-primary">Update password</button>
         </div>
       </form>
     </div>
+  </div>
 
-    <div class="card stack-md">
-      <h2 class="heading-flush">Privacy &amp; retention</h2>
-      <p class="page-subtitle">
-        Audio is not recorded by the application. Text transcripts are saved with a retention period and can be deleted anytime from History.
-      </p>
-      <div class="editorial-divider" aria-hidden="true"></div>
+  <div class="card stack-md">
+    <h2 class="heading-flush">Privacy &amp; retention</h2>
+    <p class="page-subtitle">
+      Audio is not recorded by the application. Text transcripts are saved with a retention period and can be deleted anytime from History.
+    </p>
+    <div class="editorial-divider" aria-hidden="true"></div>
+    <div class="grid-2">
       <div class="stack-sm">
         <p class="form-label">Transport</p>
         <p class="page-subtitle">Browser WebRTC via LiveKit</p>
