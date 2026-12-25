@@ -17,5 +17,8 @@ Template: [.env.example](../.env.example). Validated at startup; values are neve
 | STORAGE_DIR, MAX_UPLOAD_BYTES, EMBEDDING_DIMS, VECTOR_STORE, RETRIEVAL_MIN_SCORE | web | optional |
 | DEFAULT_LANGUAGE | both | optional |
 | TOKEN_TTL_SECONDS, MAX_SESSION_SECONDS, IDLE_TIMEOUT_SECONDS, TRANSCRIPT_RETENTION_DAYS | web (agent reads limits from context) | optional |
+| EMAIL_PROVIDER | web | default `disabled`; set `brevo` or `smtp` to enable transactional emails |
+| SMTP_HOST, SMTP_PORT, SMTP_SECURE, SMTP_USER, SMTP_PASS | web | required when `EMAIL_PROVIDER` is enabled (Brevo defaults: `smtp-relay.brevo.com`, `587`, `false`) |
+| EMAIL_FROM_NAME, EMAIL_FROM_ADDRESS | web | `EMAIL_FROM_ADDRESS` required when `EMAIL_PROVIDER` is enabled |
 
 **Removed:** TELEPHONY_MODE, ALLOW_REAL_CALLS, LIVEKIT_SIP_TRUNK_ID, SIP_ALLOWED_NUMBERS, CALL_WINDOW, MAX_CONCURRENT_CALLS, RINGING_TIMEOUT_SECONDS, MAX_CALL_SECONDS, PHONE_ENC_KEY, PHONE_HMAC_KEY, ORG_NAME.

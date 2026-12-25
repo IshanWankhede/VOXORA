@@ -72,6 +72,35 @@ const envSchema = z
     MAX_SESSION_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
     IDLE_TIMEOUT_SECONDS: z.coerce.number().int().min(30).max(600).default(120),
     TRANSCRIPT_RETENTION_DAYS: z.coerce.number().int().min(1).max(365).default(30),
+    EMAIL_PROVIDER: z.enum(['disabled', 'brevo', 'smtp']).default('disabled'),
+    SMTP_HOST: z.preprocess(
+      (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+      z.string().min(1).default('smtp-relay.brevo.com')
+    ),
+    SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+    SMTP_SECURE: z
+      .preprocess((value) => value === true || value === 'true', z.boolean())
+      .default(false),
+    SMTP_USER: z.preprocess(
+      (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+      z.string().min(1).optional()
+    ),
+    SMTP_PASS: z.preprocess(
+      (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+      z.string().min(1).optional()
+    ),
+    EMAIL_FROM_NAME: z.string().trim().min(1).default('VOXORA'),
+    EMAIL_FROM_ADDRESS: z.preprocess(
+      (value) =>
+        typeof value === 'string' ? (value.trim() === '' ? undefined : value.trim()) : value,
+      z
+        .string()
+        .refine((val) => {
+          const parts = val.split('@');
+          return parts.length === 2 && parts[0].length > 0 && parts[1].includes('.');
+        }, 'Must be a valid email address')
+        .optional()
+    ),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV === 'production' && !data.MONGODB_URI) {
@@ -153,6 +182,29 @@ const envSchema = z
         message: 'GEMINI_LLM_MODEL is required when LLM_PROVIDER is gemini',
       });
     }
+    if (data.EMAIL_PROVIDER !== 'disabled') {
+      if (!data.SMTP_USER) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['SMTP_USER'],
+          message: 'SMTP_USER is required when EMAIL_PROVIDER is enabled',
+        });
+      }
+      if (!data.SMTP_PASS) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['SMTP_PASS'],
+          message: 'SMTP_PASS is required when EMAIL_PROVIDER is enabled',
+        });
+      }
+      if (!data.EMAIL_FROM_ADDRESS) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['EMAIL_FROM_ADDRESS'],
+          message: 'EMAIL_FROM_ADDRESS is required when EMAIL_PROVIDER is enabled',
+        });
+      }
+    }
   });
 
 /**
@@ -202,6 +254,14 @@ function loadConfig(sourceEnv = process.env) {
     MAX_SESSION_SECONDS: parsed.MAX_SESSION_SECONDS,
     IDLE_TIMEOUT_SECONDS: parsed.IDLE_TIMEOUT_SECONDS,
     TRANSCRIPT_RETENTION_DAYS: parsed.TRANSCRIPT_RETENTION_DAYS,
+    EMAIL_PROVIDER: parsed.EMAIL_PROVIDER,
+    SMTP_HOST: parsed.SMTP_HOST,
+    SMTP_PORT: parsed.SMTP_PORT,
+    SMTP_SECURE: parsed.SMTP_SECURE,
+    SMTP_USER: parsed.SMTP_USER,
+    SMTP_PASS: parsed.SMTP_PASS,
+    EMAIL_FROM_NAME: parsed.EMAIL_FROM_NAME,
+    EMAIL_FROM_ADDRESS: parsed.EMAIL_FROM_ADDRESS,
   });
 }
 

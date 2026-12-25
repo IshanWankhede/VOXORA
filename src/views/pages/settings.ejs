@@ -39,7 +39,17 @@
             value="<%= (profile && profile.email) || '' %>"
             disabled
           />
-          <p class="form-help">Email address changes require verified email delivery, which is not enabled in this deployment.</p>
+          <p class="form-help">
+            Status: <strong><%= (profile && profile.isEmailVerified) ? 'Verified' : 'Unverified' %></strong>.
+            Email address changes require verified email delivery.
+          </p>
+          <% if (profile && !profile.isEmailVerified && typeof emailConfigured !== 'undefined' && emailConfigured) { %>
+            <div class="cluster">
+              <button id="resend-verification-btn" type="button" class="btn btn-secondary">Resend verification email</button>
+            </div>
+            <p id="resend-verification-status" class="notice" role="status" hidden></p>
+            <script src="/js/resend-verification.js" defer></script>
+          <% } %>
         </div>
         <% if (profile && profile.createdAt) { %>
           <div class="stack-sm">

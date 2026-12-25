@@ -3,6 +3,7 @@
 const crypto = require('node:crypto');
 const mongoose = require('mongoose');
 const Document = require('../models/Document');
+const Admin = require('../models/Admin');
 const VoiceSession = require('../models/VoiceSession');
 const SessionEvent = require('../models/SessionEvent');
 const { createLiveKitAdapter } = require('../adapters/livekit');
@@ -94,6 +95,18 @@ function createVoiceSessionService(options = {}) {
   async function createSession({ userId, documentIds, language = 'auto' }) {
     if (!livekit.isConfigured()) {
       throw new AppError('VOICE_UNAVAILABLE', 503, 'Voice service is currently unavailable');
+    }
+
+    const user = await Admin.findOne({ _id: userId, active: true }).select('isEmailVerified');
+    if (!user) {
+      throw new AppError('UNAUTHENTICATED', 401, 'Authentication required');
+    }
+    if (!user.isEmailVerified) {
+      throw new AppError(
+        'EMAIL_NOT_VERIFIED',
+        403,
+        'Please verify your email address before starting a voice session.'
+      );
     }
 
     const uniqueIds = [...new Set(documentIds.map((id) => String(id)))];

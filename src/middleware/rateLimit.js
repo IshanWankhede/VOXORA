@@ -32,9 +32,28 @@ function createUploadRateLimiter(options = {}) {
   });
 }
 
+function createEmailActionRateLimiter(options = {}) {
+  return rateLimit({
+    windowMs: options.windowMs || LOGIN_WINDOW_MS,
+    limit: options.limit || 5,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    handler(_req, _res, next) {
+      next(
+        new AppError(
+          'RATE_LIMITED',
+          429,
+          'Too many email requests. Please wait before trying again.'
+        )
+      );
+    },
+  });
+}
+
 module.exports = {
   createLoginRateLimiter,
   createUploadRateLimiter,
+  createEmailActionRateLimiter,
   LOGIN_WINDOW_MS,
   LOGIN_MAX_ATTEMPTS,
   UPLOAD_WINDOW_MS,

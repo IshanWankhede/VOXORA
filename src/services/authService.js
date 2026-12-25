@@ -27,7 +27,21 @@ function toSafeAdmin(doc) {
     email: doc.email,
     name: doc.name,
     role: doc.role || 'user',
+    isEmailVerified: Boolean(doc.isEmailVerified),
     createdAt: doc.createdAt ? doc.createdAt.toISOString() : undefined,
+  };
+}
+
+function hashToken(rawToken) {
+  return crypto.createHash('sha256').update(String(rawToken || '')).digest('hex');
+}
+
+function generateTokenPair(ttlMs) {
+  const rawToken = crypto.randomBytes(32).toString('hex');
+  return {
+    rawToken,
+    tokenHash: hashToken(rawToken),
+    expiresAt: new Date(Date.now() + ttlMs),
   };
 }
 
@@ -72,6 +86,8 @@ async function createAdmin({ email, name, password }) {
       name: normalizedName,
       passwordHash,
       role: 'admin',
+      isEmailVerified: true,
+      emailVerifiedAt: new Date(),
       active: true,
     });
     return toSafeAdmin(admin);
@@ -117,6 +133,7 @@ async function registerUser({ name, email, password, confirmPassword, acceptTerm
       name: normalizedName,
       passwordHash,
       role: 'user',
+      isEmailVerified: false,
       acceptedTermsAt: new Date(),
       active: true,
     });
@@ -248,16 +265,134 @@ async function changePassword({ adminId, currentPassword, newPassword, currentSe
   };
 }
 
+const EMAIL_VERIFY_TTL_MS = 60 * 60 * 1000;
+const PASSWORD_RESET_TTL_MS = 30 * 60 * 1000;
+
+async function issueEmailVerification(userId, ttlMs = EMAIL_VERIFY_TTL_MS) {
+  if (!userId || !mongoose.isValidObjectId(userId)) {
+    throw new AppError('UNAUTHENTICATED', 401, 'Authentication required');
+  }
+  const user = await Admin.findOne({ _id: userId, active: true });
+  if (!user) {
+    throw new AppError('UNAUTHENTICATED', 401, 'Authentication required');
+  }
+  if (user.isEmailVerified) {
+    return { alreadyVerified: true, user: toSafeAdmin(user) };
+  }
+  const { rawToken, tokenHash, expiresAt } = generateTokenPair(ttlMs);
+  user.emailVerificationTokenHash = tokenHash;
+  user.emailVerificationExpires = expiresAt;
+  await user.save();
+  return {
+    alreadyVerified: false,
+    user: toSafeAdmin(user),
+    rawToken,
+    expiresMinutes: Math.max(1, Math.round(ttlMs / 60000)),
+  };
+}
+
+async function verifyEmailByToken(rawToken) {
+  if (typeof rawToken !== 'string' || rawToken.trim().length < 32) {
+    throw new AppError('INVALID_TOKEN', 400, 'Verification link is invalid or has expired');
+  }
+  const tokenHash = hashToken(rawToken.trim());
+  const now = new Date();
+  const user = await Admin.findOneAndUpdate(
+    {
+      emailVerificationTokenHash: tokenHash,
+      emailVerificationExpires: mongoose.trusted({ $gt: now }),
+      active: true,
+    },
+    {
+      $set: { isEmailVerified: true, emailVerifiedAt: now },
+      $unset: { emailVerificationTokenHash: 1, emailVerificationExpires: 1 },
+    },
+    { returnDocument: 'after' }
+  );
+  if (!user) {
+    throw new AppError('INVALID_TOKEN', 400, 'Verification link is invalid or has expired');
+  }
+  return toSafeAdmin(user);
+}
+
+async function requestPasswordReset(email, ttlMs = PASSWORD_RESET_TTL_MS) {
+  const normalizedEmail = String(email || '').trim().toLowerCase();
+  if (!normalizedEmail || !EMAIL_RE.test(normalizedEmail)) {
+    return { found: false };
+  }
+  const user = await Admin.findOne({ email: normalizedEmail, active: true });
+  if (!user) {
+    return { found: false };
+  }
+  const { rawToken, tokenHash, expiresAt } = generateTokenPair(ttlMs);
+  user.passwordResetTokenHash = tokenHash;
+  user.passwordResetExpires = expiresAt;
+  await user.save();
+  return {
+    found: true,
+    user: toSafeAdmin(user),
+    rawToken,
+    expiresMinutes: Math.max(1, Math.round(ttlMs / 60000)),
+  };
+}
+
+async function resetPasswordWithToken({ rawToken, newPassword, confirmPassword }) {
+  if (typeof rawToken !== 'string' || rawToken.trim().length < 32) {
+    throw new AppError('INVALID_TOKEN', 400, 'Password reset link is invalid or has expired');
+  }
+  if (typeof newPassword !== 'string' || newPassword.length < MIN_PASSWORD_LENGTH) {
+    throw new AppError(
+      'VALIDATION_ERROR',
+      400,
+      `New password must be at least ${MIN_PASSWORD_LENGTH} characters long`
+    );
+  }
+  if (newPassword !== confirmPassword) {
+    throw new AppError('VALIDATION_ERROR', 400, 'Passwords do not match');
+  }
+
+  const tokenHash = hashToken(rawToken.trim());
+  const passwordHash = await hashPassword(newPassword);
+  const now = new Date();
+
+  const user = await Admin.findOneAndUpdate(
+    {
+      passwordResetTokenHash: tokenHash,
+      passwordResetExpires: mongoose.trusted({ $gt: now }),
+      active: true,
+    },
+    {
+      $set: { passwordHash, failedLogins: 0 },
+      $unset: { passwordResetTokenHash: 1, passwordResetExpires: 1, lockedUntil: 1 },
+    },
+    { returnDocument: 'after' }
+  );
+
+  if (!user) {
+    throw new AppError('INVALID_TOKEN', 400, 'Password reset link is invalid or has expired');
+  }
+
+  await destroyOtherSessions(user._id, null);
+  return toSafeAdmin(user);
+}
+
 module.exports = {
   hashPassword,
   verifyPassword,
+  hashToken,
   createAdmin,
   registerUser,
   updateProfile,
   authenticate,
   getAdminById,
   changePassword,
+  issueEmailVerification,
+  verifyEmailByToken,
+  requestPasswordReset,
+  resetPasswordWithToken,
   MIN_PASSWORD_LENGTH,
   MAX_FAILED_LOGINS,
   LOCKOUT_DURATION_MS,
+  EMAIL_VERIFY_TTL_MS,
+  PASSWORD_RESET_TTL_MS,
 };

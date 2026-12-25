@@ -27,6 +27,19 @@
     </div>
   </div>
 
+  <% if (typeof isEmailVerified !== 'undefined' && !isEmailVerified) { %>
+    <div class="notice notice-warn stack-sm" role="alert">
+      <p>Verify your email address before starting a voice session.</p>
+      <% if (typeof emailConfigured !== 'undefined' && emailConfigured) { %>
+        <div class="cluster">
+          <button id="resend-verification-btn" type="button" class="btn btn-secondary">Resend verification email</button>
+        </div>
+        <p id="resend-verification-status" class="notice" role="status" hidden></p>
+        <script src="/js/resend-verification.js" defer></script>
+      <% } %>
+    </div>
+  <% } %>
+
   <div id="voice-alerts" class="stack-sm">
     <p id="voice-error-banner" class="notice notice-danger" role="alert" hidden></p>
     <div class="cluster">
@@ -108,7 +121,7 @@
         class="btn btn-primary btn-full"
         data-cursor="interactive"
         data-cursor-label="START"
-        <% if (!readyDocuments || readyDocuments.length === 0) { %>disabled<% } %>
+        <% if (!readyDocuments || readyDocuments.length === 0 || (typeof isEmailVerified !== 'undefined' && !isEmailVerified)) { %>disabled<% } %>
       >
         Start conversation
       </button>

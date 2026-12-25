@@ -208,6 +208,7 @@ All variables are validated at startup in [`src/config/env.js`](src/config/env.j
 | **LiveKit & Agent** | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `AGENT_NAME`, `INTERNAL_API_TOKEN`, `WEB_INTERNAL_URL` | `INTERNAL_API_TOKEN` (min 32 chars) shared by web and agent |
 | **AI Providers** | `EMBEDDING_PROVIDER`, `LLM_PROVIDER`, `STT_PROVIDER`, `TTS_PROVIDER`, `GEMINI_API_KEY`, `GEMINI_EMBEDDING_MODEL`, `GEMINI_LLM_MODEL`, `SARVAM_API_KEY` | Production refuses `mock` providers |
 | **Storage & Limits** | `STORAGE_DIR`, `MAX_UPLOAD_BYTES`, `EMBEDDING_DIMS`, `VECTOR_STORE`, `RETRIEVAL_MIN_SCORE`, `DEFAULT_LANGUAGE`, `TOKEN_TTL_SECONDS`, `MAX_SESSION_SECONDS`, `IDLE_TIMEOUT_SECONDS`, `TRANSCRIPT_RETENTION_DAYS` | Sensible defaults provided |
+| **Transactional Email** | `EMAIL_PROVIDER`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM_NAME`, `EMAIL_FROM_ADDRESS` | Set `EMAIL_PROVIDER=brevo` with Brevo SMTP credentials for verification and password reset emails |
 
 ---
 

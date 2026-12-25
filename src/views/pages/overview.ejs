@@ -2,6 +2,18 @@
   <% if (typeof welcomeCreated !== 'undefined' && welcomeCreated) { %>
     <p class="notice" role="status">Welcome to VOXORA. Your account is ready — upload a document to start your first voice session.</p>
   <% } %>
+  <% if (typeof isEmailVerified !== 'undefined' && !isEmailVerified) { %>
+    <div class="notice notice-warn stack-sm" role="status">
+      <p>Your email address is not verified yet. Please verify your email before starting a voice session.</p>
+      <% if (typeof emailConfigured !== 'undefined' && emailConfigured) { %>
+        <div class="cluster">
+          <button id="resend-verification-btn" type="button" class="btn btn-secondary">Resend verification email</button>
+        </div>
+        <p id="resend-verification-status" class="notice" role="status" hidden></p>
+        <script src="/js/resend-verification.js" defer></script>
+      <% } %>
+    </div>
+  <% } %>
   <div class="page-header">
     <div>
       <p class="eyebrow">Control room &middot; LiveKit WebRTC</p>

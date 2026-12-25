@@ -26,6 +26,8 @@ const router = express.Router();
 router.get('/login', requireGuestPage, attachCsrfToken, pageController.renderLogin);
 router.get('/register', requireGuestPage, attachCsrfToken, pageController.renderRegister);
 router.get('/forgot-password', requireGuestPage, attachCsrfToken, pageController.renderForgotPassword);
+router.get('/reset-password', requireGuestPage, attachCsrfToken, pageController.renderResetPassword);
+router.get('/verify-email', attachCsrfToken, asyncHandler(pageController.renderVerifyEmail));
 
 router.get('/', requireAuthPage, attachCsrfToken, asyncHandler(pageController.renderOverview));
 router.get('/documents', requireAuthPage, attachCsrfToken, pageController.renderDocuments);

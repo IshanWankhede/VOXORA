@@ -5,6 +5,8 @@ const Document = require('../models/Document');
 const VoiceSession = require('../models/VoiceSession');
 const { getDashboardAnalytics } = require('../services/analyticsService');
 const authService = require('../services/authService');
+const { defaultEmailService } = require('../services/emailService');
+const emailTemplates = require('../services/emailTemplates');
 const { sanitizeReturnUrl } = require('../middleware/requireAuth');
 const { env } = require('../config/env');
 
@@ -45,6 +47,59 @@ function renderForgotPassword(_req, res) {
   return res.render('layouts/auth', {
     title: 'Forgot password',
     pageView: 'forgot-password',
+    emailConfigured: defaultEmailService.isConfigured(),
+  });
+}
+
+function renderResetPassword(req, res) {
+  const token = typeof req.query.token === 'string' ? req.query.token.trim() : '';
+  return res.render('layouts/auth', {
+    title: 'Reset password',
+    pageView: 'reset-password',
+    token,
+    emailConfigured: defaultEmailService.isConfigured(),
+  });
+}
+
+async function renderVerifyEmail(req, res) {
+  const token = typeof req.query.token === 'string' ? req.query.token.trim() : '';
+  let verified = false;
+  let errorMessage = '';
+
+  try {
+    const user = await authService.verifyEmailByToken(token);
+    verified = true;
+    if (req.session && req.session.adminId === user.id) {
+      req.session.isEmailVerified = true;
+    }
+    if (defaultEmailService.isConfigured()) {
+      try {
+        const baseUrl = (env.APP_BASE_URL || '').replace(/\/+$/, '');
+        const tpl = emailTemplates.buildWelcomeEmail({
+          name: user.name,
+          dashboardUrl: `${baseUrl}/`,
+        });
+        await defaultEmailService.sendEmail({
+          to: user.email,
+          subject: tpl.subject,
+          html: tpl.html,
+          text: tpl.text,
+        });
+      } catch {
+        // Welcome email failure must not undo verification
+      }
+    }
+  } catch (err) {
+    errorMessage =
+      (err && err.message) || 'Verification link is invalid or has expired.';
+  }
+
+  return res.render('layouts/auth', {
+    title: 'Email verification',
+    pageView: 'verify-email',
+    verified,
+    errorMessage,
+    isAuthenticated: Boolean(req.session && req.session.adminId),
   });
 }
 
@@ -56,9 +111,17 @@ async function renderOverview(req, res) {
     totalMinutes: 0,
     sessionsPerDay: [],
   };
+  let isEmailVerified = true;
 
   if (mongoose.connection.readyState === 1 && req.session && req.session.adminId) {
-    analytics = await getDashboardAnalytics(req.session.adminId);
+    const [analyticsData, user] = await Promise.all([
+      getDashboardAnalytics(req.session.adminId),
+      authService.getAdminById(req.session.adminId).catch(() => null),
+    ]);
+    analytics = analyticsData;
+    if (user) {
+      isEmailVerified = Boolean(user.isEmailVerified);
+    }
   }
 
   return renderMain(res, {
@@ -67,6 +130,8 @@ async function renderOverview(req, res) {
     pageView: 'overview',
     extra: {
       analytics,
+      isEmailVerified,
+      emailConfigured: defaultEmailService.isConfigured(),
       welcomeCreated: req.query.welcome === '1',
     },
   });
@@ -102,13 +167,15 @@ function renderDocumentDetail(req, res) {
 async function renderVoice(req, res) {
   let readyDocuments = [];
   let openSessionId = '';
+  let isEmailVerified = true;
 
   if (mongoose.connection.readyState === 1 && req.session && req.session.adminId) {
-    const [docs, openSession] = await Promise.all([
+    const [docs, openSession, user] = await Promise.all([
       Document.find({ userId: req.session.adminId, status: 'ready' })
         .sort({ createdAt: -1 })
         .select('_id originalName'),
       VoiceSession.findOne({ userId: req.session.adminId, isOpen: true }).select('sessionId'),
+      authService.getAdminById(req.session.adminId).catch(() => null),
     ]);
 
     readyDocuments = docs.map((d) => ({
@@ -116,6 +183,9 @@ async function renderVoice(req, res) {
       name: d.originalName,
     }));
     openSessionId = openSession ? openSession.sessionId : '';
+    if (user) {
+      isEmailVerified = Boolean(user.isEmailVerified);
+    }
   }
 
   return renderMain(res, {
@@ -125,6 +195,8 @@ async function renderVoice(req, res) {
     extra: {
       readyDocuments,
       openSessionId,
+      isEmailVerified,
+      emailConfigured: defaultEmailService.isConfigured(),
       retentionDays: env.TRANSCRIPT_RETENTION_DAYS,
     },
   });
@@ -172,6 +244,7 @@ async function renderSettings(req, res) {
     pageView: 'settings',
     extra: {
       profile,
+      emailConfigured: defaultEmailService.isConfigured(),
       passwordUpdated: req.query.status === 'password_updated',
       profileUpdated: req.query.status === 'profile_updated',
     },
@@ -182,6 +255,8 @@ module.exports = {
   renderLogin,
   renderRegister,
   renderForgotPassword,
+  renderResetPassword,
+  renderVerifyEmail,
   renderOverview,
   renderDocuments,
   renderUpload,

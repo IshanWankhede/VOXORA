@@ -1,0 +1,31 @@
+<section class="auth-card" aria-labelledby="verify-heading">
+  <div class="auth-brand">
+    <svg class="brand-mark" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" aria-hidden="true">
+      <path d="M10 15C17 15 21.5 29 32 49" />
+      <path d="M54 15C47 15 42.5 29 32 49" />
+      <circle cx="32" cy="52" r="2.6" fill="currentColor" stroke="none" />
+    </svg>
+    <span>VOXORA</span>
+  </div>
+  <p class="eyebrow">Email verification</p>
+  <h1 id="verify-heading" data-reveal="lines">
+    <span class="editorial-line"><span class="editorial-line-inner"><%= verified ? 'Email' : 'Verification' %> <span class="display-accent"><%= verified ? 'verified.' : 'failed.' %></span></span></span>
+  </h1>
+
+  <% if (verified) { %>
+    <p class="notice" role="status">Your email address is verified. Voice sessions are now unlocked on your account.</p>
+    <div class="cluster">
+      <a href="<%= isAuthenticated ? '/' : '/login' %>" class="btn btn-primary btn-full">
+        <%= isAuthenticated ? 'Open VOXORA' : 'Sign in' %>
+      </a>
+    </div>
+  <% } else { %>
+    <p class="notice notice-danger" role="alert"><%= errorMessage || 'Verification link is invalid or has expired.' %></p>
+    <div class="auth-footer">
+      <a href="<%= isAuthenticated ? '/settings' : '/login' %>" class="auth-link">
+        <%= isAuthenticated ? 'Go to Settings' : 'Sign in to resend' %>
+      </a>
+      <a href="/register" class="auth-link">Create account</a>
+    </div>
+  <% } %>
+</section>
