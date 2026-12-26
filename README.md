@@ -63,12 +63,23 @@ An administrator uploads **PDF**, **DOCX**, or **TXT** files, selects 1 to 5 pro
 
 ## Screenshots
 
-> **Note:** Genuine runtime screenshots have not yet been captured in the repository. Before publishing the repository, capture and add screenshots of the running application under `docs/assets/` for:
-> - **Overview Dashboard** (`/`) — Metrics, 14-day session activity, and monochrome editorial layout
-> - **Document Library & Upload** (`/documents`, `/documents/upload`) — Processing states and preview
-> - **Live Voice Session** (`/voice`) — Full-screen Three.js 3D character, waveform, and floating voice dock
-> - **Conversation History** (`/history`, `/history/:id`) — Card-based session archive and cited transcripts
-> - **Settings** (`/settings`) — Password management, privacy notice, and light/dark theme
+The following previews show the VOXORA interface rendered with demo workspace data.
+
+### Overview
+
+![VOXORA overview with the 3D voice companion and workspace metrics](docs/assets/overview.png)
+
+### Documents
+
+![Document library with ready files and filtering controls](docs/assets/documents.png)
+
+### Voice Assistant
+
+![Voice session setup with document selection, language, and microphone controls](docs/assets/voice-assistant.png)
+
+### Conversation History
+
+![Conversation history with completed sessions and language labels](docs/assets/history.png)
 
 ---
 
