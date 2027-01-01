@@ -13,6 +13,7 @@ const { createCloudinaryStorage } = require('../../src/adapters/storage/cloudina
 const { createIngestionWorker } = require('../../src/jobs/ingestionWorker');
 const { createRetrievalService } = require('../../src/services/retrievalService');
 const { createEmbedder } = require('../../src/adapters/embedding');
+const { createMemoryVectorStore } = require('../../src/adapters/vector/memory');
 const Document = require('../../src/models/Document');
 const DocumentChunk = require('../../src/models/DocumentChunk');
 const { startTestDb, clearTestDb, stopTestDb } = require('../helpers/db');
@@ -269,7 +270,10 @@ test('cloudinary document lifecycle: upload (PDF/DOCX/TXT), validation before up
   assert.equal(readyTxt.body.data.status, 'ready');
   assert.match(readyTxt.body.data.preview, /refunds are processed within 7 business days/);
 
-  const retrievalService = createRetrievalService({ embedder });
+  const retrievalService = createRetrievalService({
+    embedder,
+    vectorStore: createMemoryVectorStore(),
+  });
   const ragResult = await retrievalService.search({
     userId: txtDoc.userId,
     documentIds: [String(txtDoc._id)],

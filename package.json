@@ -18,6 +18,7 @@
     "lint": "eslint .",
     "db:indexes": "node scripts/db-indexes.js",
     "db:health": "node scripts/db-health.js",
+    "db:vector-index": "node scripts/create-vector-index.js",
     "create-admin": "node scripts/create-admin.js",
     "admin:create": "node scripts/admin-create.js"
   },
