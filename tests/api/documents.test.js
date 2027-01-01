@@ -55,6 +55,7 @@ test('document upload, validation, deduplication, zip-bomb, cross-user 404, and 
 
   const app = createApp({
     documents: {
+      storageProvider: 'local',
       storageDir,
       maxUploadBytes: 1024 * 64,
       uploadRateLimiter: (_req, _res, next) => next(),

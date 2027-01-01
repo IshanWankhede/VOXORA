@@ -74,7 +74,30 @@ function createIngestionWorker(options = {}) {
     );
   }
 
+  async function reapExhaustedJobs() {
+    const now = new Date();
+    await Document.updateMany(
+      {
+        status: 'processing',
+        attempts: mongoose.trusted({ $gte: MAX_ATTEMPTS }),
+        leaseUntil: mongoose.trusted({ $lt: now }),
+      },
+      {
+        $set: {
+          status: 'failed',
+          stage: 'extract',
+          error: {
+            code: 'PROCESSING_TIMEOUT',
+            message: 'Document processing exceeded maximum retry attempts',
+          },
+        },
+        $unset: { leaseUntil: 1 },
+      }
+    );
+  }
+
   async function claimNextJob() {
+    await reapExhaustedJobs();
     const now = new Date();
     const leaseUntil = new Date(now.getTime() + LEASE_MS);
 

@@ -54,6 +54,10 @@ const envSchema = z
       z.string().min(1).optional()
     ),
     STORAGE_PROVIDER: z.enum(['local', 'cloudinary']).default('local'),
+    ENABLE_EMBEDDED_WORKERS: z.preprocess(
+      (value) => (value === undefined || value === '' ? undefined : value === true || value === 'true'),
+      z.boolean().optional()
+    ),
     STORAGE_DIR: z.string().min(1).default('./storage'),
     CLOUDINARY_CLOUD_NAME: z.preprocess(
       (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
@@ -250,6 +254,13 @@ const envSchema = z
         });
       }
     }
+    if (data.NODE_ENV === 'production' && data.STORAGE_PROVIDER !== 'cloudinary') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['STORAGE_PROVIDER'],
+        message: 'STORAGE_PROVIDER must be cloudinary in production',
+      });
+    }
     if (data.STORAGE_PROVIDER === 'cloudinary') {
       if (!data.CLOUDINARY_CLOUD_NAME) {
         ctx.addIssue({
@@ -315,6 +326,10 @@ function loadConfig(sourceEnv = process.env) {
     UPSTASH_REDIS_REST_URL: parsed.UPSTASH_REDIS_REST_URL,
     UPSTASH_REDIS_REST_TOKEN: parsed.UPSTASH_REDIS_REST_TOKEN,
     STORAGE_PROVIDER: parsed.STORAGE_PROVIDER,
+    ENABLE_EMBEDDED_WORKERS:
+      typeof parsed.ENABLE_EMBEDDED_WORKERS === 'boolean'
+        ? parsed.ENABLE_EMBEDDED_WORKERS
+        : parsed.NODE_ENV !== 'production',
     STORAGE_DIR: parsed.STORAGE_DIR,
     CLOUDINARY_CLOUD_NAME: parsed.CLOUDINARY_CLOUD_NAME,
     CLOUDINARY_API_KEY: parsed.CLOUDINARY_API_KEY,

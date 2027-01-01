@@ -18,6 +18,7 @@ function createSessionCleanupJob(options = {}) {
 
   let timer = null;
   let running = false;
+  let activePromise = null;
 
   async function runOnce() {
     const now = Date.now();
@@ -86,21 +87,31 @@ function createSessionCleanupJob(options = {}) {
     }
     running = true;
     timer = setInterval(() => {
-      runOnce().catch((err) => {
-        logger.error(
-          { err: { name: err && err.name ? err.name : 'Error' } },
-          'Session cleanup job failed'
-        );
-      });
+      if (activePromise) {
+        return;
+      }
+      activePromise = runOnce()
+        .catch((err) => {
+          logger.error(
+            { err: { name: err && err.name ? err.name : 'Error' } },
+            'Session cleanup job failed'
+          );
+        })
+        .finally(() => {
+          activePromise = null;
+        });
     }, intervalMs);
     timer.unref();
   }
 
-  function stop() {
+  async function stop() {
     running = false;
     if (timer) {
       clearInterval(timer);
       timer = null;
+    }
+    if (activePromise) {
+      await activePromise.catch(() => {});
     }
   }
 

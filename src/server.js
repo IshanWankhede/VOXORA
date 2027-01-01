@@ -13,13 +13,19 @@ const SHUTDOWN_TIMEOUT_MS = 10000;
 async function startServer() {
   await connectDb(env.MONGODB_URI);
 
-  const worker = createIngestionWorker();
-  worker.start();
+  const shouldRunEmbeddedWorkers = env.ENABLE_EMBEDDED_WORKERS;
+  let worker = null;
+  let cleanupJob = null;
 
-  const cleanupJob = createSessionCleanupJob({
-    maxSessionSeconds: env.MAX_SESSION_SECONDS,
-  });
-  cleanupJob.start();
+  if (shouldRunEmbeddedWorkers) {
+    worker = createIngestionWorker();
+    worker.start();
+
+    cleanupJob = createSessionCleanupJob({
+      maxSessionSeconds: env.MAX_SESSION_SECONDS,
+    });
+    cleanupJob.start();
+  }
 
   const app = createApp();
   const server = http.createServer(app);
@@ -49,15 +55,19 @@ async function startServer() {
     forceTimer.unref();
 
     server.close(async (err) => {
-      cleanupJob.stop();
+      if (cleanupJob) {
+        await cleanupJob.stop();
+      }
 
-      try {
-        await worker.stop();
-      } catch (workerErr) {
-        logger.error(
-          { err: { name: workerErr && workerErr.name ? workerErr.name : 'Error' } },
-          'Error stopping ingestion worker during shutdown'
-        );
+      if (worker) {
+        try {
+          await worker.stop();
+        } catch (workerErr) {
+          logger.error(
+            { err: { name: workerErr && workerErr.name ? workerErr.name : 'Error' } },
+            'Error stopping ingestion worker during shutdown'
+          );
+        }
       }
 
       try {
