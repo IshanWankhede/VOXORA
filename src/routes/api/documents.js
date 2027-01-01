@@ -15,6 +15,24 @@ const validate = require('../../middleware/validate');
 const asyncHandler = require('../../utils/asyncHandler');
 const AppError = require('../../utils/AppError');
 
+const uploadSignatureSchema = z.object({
+  originalName: z.string().trim().min(1).max(200),
+  mimeType: z.string().trim().min(1).max(120).optional(),
+  sizeBytes: z.coerce.number().int().min(1),
+});
+
+const completeUploadSchema = z.object({
+  uploadToken: z.string().min(1).max(4096),
+  storageKey: z.string().min(1).max(500),
+  originalName: z.string().trim().min(1).max(200),
+  mimeType: z.enum([
+    'application/pdf',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'text/plain',
+  ]),
+  sizeBytes: z.coerce.number().int().min(1),
+});
+
 const listQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
@@ -79,6 +97,20 @@ function createDocumentsRouter(options = {}) {
 
   router.use(requireAuthApi);
 
+  router.post(
+    '/upload-signature',
+    csrfProtection,
+    uploadLimiter,
+    validate(uploadSignatureSchema),
+    asyncHandler(controller.uploadSignature)
+  );
+  router.post(
+    '/complete-upload',
+    csrfProtection,
+    uploadLimiter,
+    validate(completeUploadSchema),
+    asyncHandler(controller.completeUpload)
+  );
   router.post(
     '/',
     csrfProtection,

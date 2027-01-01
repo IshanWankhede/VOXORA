@@ -245,6 +245,7 @@ async function validateUploadedFile(file, options = {}) {
 
 module.exports = {
   validateUploadedFile,
+  resolveMaxBytesForExt,
   MAX_DOCX_UNCOMPRESSED_BYTES,
   MAX_DOCX_ENTRIES,
   MAX_DOCX_COMPRESSION_RATIO,

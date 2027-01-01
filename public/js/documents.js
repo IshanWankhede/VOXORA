@@ -123,16 +123,85 @@
       formData.append('file', file);
       submitBtn.disabled = true;
 
+      function inferMimeType(name, rawType) {
+        if (rawType) return rawType;
+        const lower = String(name || '').toLowerCase();
+        if (lower.endsWith('.pdf')) return 'application/pdf';
+        if (lower.endsWith('.docx')) return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+        if (lower.endsWith('.txt')) return 'text/plain';
+        return 'application/octet-stream';
+      }
+
       try {
-        const res = await fetch('/api/v1/documents', {
+        const declaredMime = inferMimeType(file.name, file.type);
+        const sigRes = await fetch('/api/v1/documents/upload-signature', {
           method: 'POST',
           headers: {
+            'Content-Type': 'application/json',
             'X-CSRF-Token': getCsrfToken(),
           },
-          body: formData,
+          body: JSON.stringify({
+            originalName: file.name,
+            mimeType: declaredMime,
+            sizeBytes: file.size,
+          }),
         });
+        const sigPayload = await sigRes.json().catch(() => ({}));
+        if (!sigRes.ok) {
+          errorEl.textContent =
+            (sigPayload.error && sigPayload.error.message) || 'Upload failed. Please try again.';
+          errorEl.hidden = false;
+          return;
+        }
 
-        const payload = await res.json().catch(() => ({}));
+        let res;
+        let payload;
+        if (sigPayload.data && sigPayload.data.mode === 'direct') {
+          const directForm = new FormData();
+          const fields = sigPayload.data.fields || {};
+          for (const [k, v] of Object.entries(fields)) {
+            if (k !== 'resource_type') {
+              directForm.append(k, String(v));
+            }
+          }
+          directForm.append('file', file);
+
+          const cloudRes = await fetch(sigPayload.data.uploadUrl, {
+            method: 'POST',
+            body: directForm,
+          });
+          if (!cloudRes.ok) {
+            errorEl.textContent = 'Direct storage upload failed. Please try again.';
+            errorEl.hidden = false;
+            return;
+          }
+
+          res = await fetch('/api/v1/documents/complete-upload', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-CSRF-Token': getCsrfToken(),
+            },
+            body: JSON.stringify({
+              uploadToken: sigPayload.data.uploadToken,
+              storageKey: sigPayload.data.storageKey,
+              originalName: file.name,
+              mimeType: declaredMime,
+              sizeBytes: file.size,
+            }),
+          });
+          payload = await res.json().catch(() => ({}));
+        } else {
+          res = await fetch('/api/v1/documents', {
+            method: 'POST',
+            headers: {
+              'X-CSRF-Token': getCsrfToken(),
+            },
+            body: formData,
+          });
+          payload = await res.json().catch(() => ({}));
+        }
+
         if (res.status === 202 && payload.data && payload.data.id) {
           feedbackEl.textContent = `Uploaded "${payload.data.name}" (${payload.data.status}).`;
           feedbackEl.hidden = false;

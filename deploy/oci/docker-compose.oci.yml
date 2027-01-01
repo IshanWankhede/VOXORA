@@ -1,0 +1,53 @@
+services:
+  worker:
+    image: ghcr.io/${GHCR_OWNER:-ishanwankhede}/voxora:${IMAGE_TAG:?IMAGE_TAG is required}
+    command: ["npm", "run", "start:worker"]
+    env_file:
+      - ${VOXORA_ENV_FILE:-/opt/voxora/.env}
+    environment:
+      NODE_ENV: production
+      STORAGE_PROVIDER: cloudinary
+      VECTOR_STORE: atlas
+    healthcheck:
+      test: ["CMD", "node", "-e", "const fs=require('fs'); const ok=fs.readdirSync('/proc').some(p=>/^\\d+$/.test(p)&&fs.readFileSync('/proc/'+p+'/cmdline','utf8').includes('scripts/worker.js')); process.exit(ok?0:1);"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    restart: unless-stopped
+    stop_grace_period: 15s
+    networks:
+      - voxora-oci-net
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  agent:
+    image: ghcr.io/${GHCR_OWNER:-ishanwankhede}/voxora:${IMAGE_TAG:?IMAGE_TAG is required}
+    command: ["npm", "run", "start:agent"]
+    env_file:
+      - ${VOXORA_ENV_FILE:-/opt/voxora/.env}
+    environment:
+      NODE_ENV: production
+      STORAGE_PROVIDER: cloudinary
+    healthcheck:
+      test: ["CMD", "node", "-e", "const fs=require('fs'); const ok=fs.readdirSync('/proc').some(p=>/^\\d+$/.test(p)&&fs.readFileSync('/proc/'+p+'/cmdline','utf8').includes('agent/index.js')); process.exit(ok?0:1);"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    restart: unless-stopped
+    stop_grace_period: 20s
+    networks:
+      - voxora-oci-net
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  voxora-oci-net:
+    driver: bridge

@@ -1,0 +1,11 @@
+[Unit]
+Description=VOXORA OCI Worker and Agent Updater
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/opt/voxora
+Environment=IMAGE_TAG=arm64-latest
+ExecStart=/opt/voxora/voxora-update.sh

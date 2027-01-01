@@ -204,14 +204,91 @@ function createCloudinaryStorage(options = {}) {
     }
   }
 
+  function createSignedUploadParams({ storageKey, expiresInSeconds = DEFAULT_SIGNED_URL_TTL_SECONDS } = {}) {
+    if (!storageKey || typeof storageKey !== 'string') {
+      throw new AppError('VALIDATION_ERROR', 400, 'storageKey is required');
+    }
+    const ttl = Math.max(60, Math.min(900, Number(expiresInSeconds) || DEFAULT_SIGNED_URL_TTL_SECONDS));
+    const timestamp = Math.floor(Date.now() / 1000);
+    const paramsToSign = {
+      overwrite: 'false',
+      public_id: storageKey,
+      timestamp,
+      type: 'private',
+    };
+    const signature = client.utils.api_sign_request(paramsToSign, apiSecret);
+    return {
+      uploadUrl: `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/raw/upload`,
+      expiresAt: new Date((timestamp + ttl) * 1000).toISOString(),
+      fields: {
+        api_key: apiKey,
+        timestamp,
+        signature,
+        public_id: storageKey,
+        resource_type: 'raw',
+        type: 'private',
+        overwrite: 'false',
+      },
+    };
+  }
+
+  async function verifyUploadedObject(storageKey) {
+    if (!storageKey || typeof storageKey !== 'string') {
+      throw new AppError('VALIDATION_ERROR', 400, 'storageKey is required');
+    }
+    try {
+      const resource = await client.api.resource(storageKey, {
+        resource_type: 'raw',
+        type: 'private',
+      });
+      if (!resource || !resource.public_id) {
+        throw new AppError('VALIDATION_ERROR', 400, 'Uploaded asset not found in storage');
+      }
+      if (resource.resource_type !== 'raw' || resource.type !== 'private') {
+        throw new AppError('VALIDATION_ERROR', 400, 'Invalid uploaded asset type');
+      }
+      return {
+        publicId: resource.public_id,
+        assetId: resource.asset_id || undefined,
+        resourceType: resource.resource_type,
+        deliveryType: resource.type,
+        format: resource.format || normalizeExt(path.extname(storageKey)).replace(/^\./, '') || undefined,
+        version: typeof resource.version === 'number' ? resource.version : undefined,
+        bytes: typeof resource.bytes === 'number' ? resource.bytes : 0,
+      };
+    } catch (err) {
+      if (err instanceof AppError) {
+        throw err;
+      }
+      const status = err && (err.http_code || (err.error && err.error.http_code));
+      if (status === 404) {
+        throw new AppError('VALIDATION_ERROR', 400, 'Uploaded asset was not found in Cloudinary');
+      }
+      logger.error(
+        {
+          err: {
+            name: err && err.name ? String(err.name) : 'Error',
+            message: err && err.message ? String(err.message) : 'Cloudinary verification failed',
+          },
+          storageKey,
+        },
+        'Cloudinary asset verification failed'
+      );
+      throw new AppError('STORAGE_ERROR', 502, 'Failed to verify uploaded document');
+    }
+  }
+
   return {
     provider: 'cloudinary',
+    folder,
     tempDir,
     ensureDirs,
     generateKey,
     storeFromTemp,
     materializeToTemp,
     getSignedDownloadUrl,
+    createSignedUploadParams,
+    verifyUploadedObject,
     deleteFile,
     deleteTempFile,
   };

@@ -8,7 +8,8 @@ const Document = require('../models/Document');
 const DocumentChunk = require('../models/DocumentChunk');
 const VoiceSession = require('../models/VoiceSession');
 const AppError = require('../utils/AppError');
-const { validateUploadedFile } = require('../utils/fileSignature');
+const { env } = require('../config/env');
+const { validateUploadedFile, resolveMaxBytesForExt } = require('../utils/fileSignature');
 const { createStorage } = require('../adapters/storage');
 const { invalidateUserAnalytics } = require('./cacheService');
 
@@ -55,6 +56,39 @@ function toDocumentSummary(doc) {
     createdAt: doc.createdAt,
     updatedAt: doc.updatedAt,
   };
+}
+
+const EXT_TO_MIME = Object.freeze({
+  '.pdf': 'application/pdf',
+  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.txt': 'text/plain',
+});
+
+function signUploadToken(payload, secret) {
+  const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  const sig = crypto.createHmac('sha256', secret).update(encoded).digest('base64url');
+  return `${encoded}.${sig}`;
+}
+
+function verifyUploadToken(token, secret) {
+  if (typeof token !== 'string' || !token.includes('.')) {
+    return null;
+  }
+  const [encoded, sig] = token.split('.');
+  if (!encoded || !sig) {
+    return null;
+  }
+  const expected = crypto.createHmac('sha256', secret).update(encoded).digest('base64url');
+  const sigBuf = Buffer.from(sig, 'utf8');
+  const expBuf = Buffer.from(expected, 'utf8');
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+    return null;
+  }
+  try {
+    return JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
+  } catch {
+    return null;
+  }
 }
 
 function createDocumentService(options = {}) {
@@ -365,8 +399,173 @@ function createDocumentService(options = {}) {
     };
   }
 
+  const signingSecret =
+    options.uploadSigningSecret ||
+    env.JWT_ACCESS_SECRET ||
+    env.CLOUDINARY_API_SECRET ||
+    'voxora-dev-upload-signing-secret';
+
+  async function createUploadSignature({ userId, originalName, mimeType, sizeBytes }) {
+    const cleanName = sanitizeDisplayName(originalName);
+    const ext = path.extname(cleanName).toLowerCase();
+    const expectedMime = EXT_TO_MIME[ext];
+    if (!expectedMime || (mimeType && mimeType !== expectedMime)) {
+      throw new AppError(
+        'UNSUPPORTED_FILE_TYPE',
+        415,
+        'Only PDF, DOCX, and TXT files with matching extensions are allowed'
+      );
+    }
+
+    const numericSize = Number(sizeBytes);
+    if (!Number.isInteger(numericSize) || numericSize < 1) {
+      throw new AppError('VALIDATION_ERROR', 400, 'File size must be a positive integer');
+    }
+
+    const maxBytes = resolveMaxBytesForExt(ext, { maxUploadBytes: options.maxUploadBytes });
+    if (numericSize > maxBytes) {
+      throw new AppError('PAYLOAD_TOO_LARGE', 413, 'Uploaded file exceeds the size limit');
+    }
+
+    if (
+      storage.provider !== 'cloudinary' ||
+      typeof storage.createSignedUploadParams !== 'function'
+    ) {
+      return { mode: 'proxy' };
+    }
+
+    const folder = String(storage.folder || env.CLOUDINARY_FOLDER || 'voxora/documents')
+      .replace(/^\/+|\/+$/g, '');
+    const storageKey = `${folder}/${String(userId)}/${crypto.randomUUID()}${ext}`;
+    const signed = storage.createSignedUploadParams({ storageKey });
+    const exp = Math.floor(Date.now() / 1000) + 900;
+    const uploadToken = signUploadToken(
+      {
+        userId: String(userId),
+        storageKey,
+        originalName: cleanName,
+        mimeType: expectedMime,
+        sizeBytes: numericSize,
+        exp,
+      },
+      signingSecret
+    );
+
+    return {
+      mode: 'direct',
+      uploadUrl: signed.uploadUrl,
+      fields: signed.fields,
+      storageKey,
+      uploadToken,
+      expiresAt: signed.expiresAt,
+    };
+  }
+
+  async function completeDirectUpload({ userId, uploadToken, storageKey, originalName, mimeType, sizeBytes }) {
+    if (
+      storage.provider !== 'cloudinary' ||
+      typeof storage.verifyUploadedObject !== 'function'
+    ) {
+      throw new AppError('VALIDATION_ERROR', 400, 'Direct upload is only supported with Cloudinary storage');
+    }
+
+    const claims = verifyUploadToken(uploadToken, signingSecret);
+    if (!claims || typeof claims.exp !== 'number' || claims.exp < Math.floor(Date.now() / 1000)) {
+      throw new AppError('VALIDATION_ERROR', 400, 'Invalid or expired upload signature token');
+    }
+    if (claims.userId !== String(userId)) {
+      throw new AppError('FORBIDDEN', 403, 'Upload token does not belong to the authenticated user');
+    }
+
+    const folder = String(storage.folder || env.CLOUDINARY_FOLDER || 'voxora/documents')
+      .replace(/^\/+|\/+$/g, '');
+    const expectedPrefix = `${folder}/${String(userId)}/`;
+    if (typeof storageKey !== 'string' || !storageKey.startsWith(expectedPrefix)) {
+      throw new AppError('FORBIDDEN', 403, 'Storage key is not scoped to the authenticated user');
+    }
+
+    const cleanName = sanitizeDisplayName(originalName);
+    if (
+      claims.storageKey !== storageKey ||
+      claims.originalName !== cleanName ||
+      claims.mimeType !== mimeType ||
+      claims.sizeBytes !== Number(sizeBytes)
+    ) {
+      throw new AppError('VALIDATION_ERROR', 400, 'Upload metadata does not match signed request');
+    }
+
+    const existingByKey = await Document.findOne({ storageKey }).select('_id').lean();
+    if (existingByKey) {
+      throw new AppError('DUPLICATE_DOCUMENT', 409, 'This upload has already been completed');
+    }
+
+    const verified = await storage.verifyUploadedObject(storageKey);
+    const ext = path.extname(cleanName).toLowerCase();
+    const maxBytes = resolveMaxBytesForExt(ext, { maxUploadBytes: options.maxUploadBytes });
+    if (!verified || verified.bytes < 1 || verified.bytes > maxBytes || verified.bytes !== claims.sizeBytes) {
+      await storage.deleteFile(storageKey, verified).catch(() => {});
+      throw new AppError('VALIDATION_ERROR', 400, 'Uploaded asset size or type failed verification');
+    }
+
+    const materialized = await storage.materializeToTemp(storageKey, verified);
+    let createdDoc = null;
+    try {
+      const { mimeType: verifiedMime } = await validateUploadedFile(
+        {
+          path: materialized.filePath,
+          originalname: cleanName,
+          mimetype: claims.mimeType,
+          size: verified.bytes,
+        },
+        { maxUploadBytes: options.maxUploadBytes }
+      );
+      if (verifiedMime !== claims.mimeType) {
+        throw new AppError('UNSUPPORTED_FILE_TYPE', 415, 'Uploaded file content does not match declared type');
+      }
+      const sha256 = await sha256File(materialized.filePath);
+
+      try {
+        createdDoc = await Document.create({
+          userId,
+          originalName: cleanName,
+          storageKey,
+          storageProvider: 'cloudinary',
+          cloudinary: {
+            publicId: verified.publicId,
+            assetId: verified.assetId,
+            resourceType: verified.resourceType,
+            deliveryType: verified.deliveryType,
+            format: verified.format,
+            version: verified.version,
+          },
+          mimeType: verifiedMime,
+          sizeBytes: verified.bytes,
+          sha256,
+          status: 'queued',
+        });
+      } catch (err) {
+        if (err && err.code === 11000) {
+          throw new AppError('DUPLICATE_DOCUMENT', 409, 'This document has already been uploaded');
+        }
+        throw err;
+      }
+
+      await invalidateUserAnalytics(userId);
+      return toDocumentSummary(createdDoc);
+    } catch (err) {
+      if (!createdDoc) {
+        await storage.deleteFile(storageKey, verified).catch(() => {});
+      }
+      throw err;
+    } finally {
+      await materialized.cleanup().catch(() => {});
+    }
+  }
+
   return {
     ingestUpload,
+    createUploadSignature,
+    completeDirectUpload,
     listDocuments,
     getDocument,
     getDownloadInfo,

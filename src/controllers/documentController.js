@@ -150,8 +150,53 @@ function createDocumentController(documentService) {
     return res.status(204).end();
   }
 
+  async function uploadSignature(req, res) {
+    const data = await documentService.createUploadSignature({
+      userId: req.adminId,
+      originalName: req.body.originalName,
+      mimeType: req.body.mimeType,
+      sizeBytes: req.body.sizeBytes,
+    });
+
+    return res.status(200).json({
+      data,
+      meta: {
+        requestId: req.id,
+      },
+    });
+  }
+
+  async function completeUpload(req, res) {
+    const doc = await documentService.completeDirectUpload({
+      userId: req.adminId,
+      uploadToken: req.body.uploadToken,
+      storageKey: req.body.storageKey,
+      originalName: req.body.originalName,
+      mimeType: req.body.mimeType,
+      sizeBytes: req.body.sizeBytes,
+    });
+
+    await auditService.recordAudit({
+      actorId: req.adminId,
+      action: 'document.upload',
+      targetType: 'Document',
+      targetId: doc.id,
+      ip: req.ip,
+      meta: { mimeType: doc.mimeType, sizeBytes: doc.sizeBytes, mode: 'direct' },
+    });
+
+    return res.status(202).json({
+      data: doc,
+      meta: {
+        requestId: req.id,
+      },
+    });
+  }
+
   return {
     upload,
+    uploadSignature,
+    completeUpload,
     list,
     getById,
     download,
