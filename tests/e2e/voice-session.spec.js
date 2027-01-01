@@ -1,14 +1,10 @@
 /* global window, document */
 'use strict';
 
-const fs = require('node:fs/promises');
-const os = require('node:os');
-const path = require('node:path');
 const { test, expect } = require('@playwright/test');
 const { startE2EServer, loginInBrowser } = require('./helpers/server');
 
 let env;
-let docId;
 
 test.beforeAll(async () => {
   env = await startE2EServer();
@@ -24,7 +20,67 @@ test('voice session lifecycle, UI states, character container, mute, end session
   const ctx = await browser.newContext({ permissions: ['microphone'] });
   const page = await ctx.newPage();
 
-  // Stub navigator.mediaDevices + window.LivekitClient so browser voice state machine runs end-to-end
+  const doc = await env.seedReadyDocument(
+    env.owner.id,
+    'voice-lifecycle-e2e.txt',
+    'Project Aurora has a maintenance budget of INR 47,500.'
+  );
+  const docId = String(doc._id);
+
+  // Intercept /vendor/livekit-client.umd.js so the real UMD bundle does not overwrite our mock Room
+  await page.route('**/vendor/livekit-client.umd.js', async (route) => {
+    await route.fulfill({
+      contentType: 'application/javascript',
+      body: `
+        (function() {
+          class MockRoom {
+            constructor() {
+              this.handlers = new Map();
+              this.remoteParticipants = new Map();
+              this.localParticipant = {
+                trackPublications: new Map(),
+                setMicrophoneEnabled: async () => true,
+              };
+              window.__mockRoom = this;
+            }
+            on(event, fn) {
+              if (!this.handlers.has(event)) this.handlers.set(event, []);
+              this.handlers.get(event).push(fn);
+            }
+            emit(event, ...args) {
+              for (const fn of this.handlers.get(event) || []) fn(...args);
+            }
+            async connect() {
+              this.remoteParticipants.set('agent-1', {
+                identity: 'voxora-agent',
+                attributes: { 'lk.agent.state': 'listening' },
+              });
+              setTimeout(() => {
+                this.emit('participantAttributesChanged', { 'lk.agent.state': 'listening' }, { identity: 'voxora-agent' });
+              }, 50);
+            }
+            async disconnect() {}
+          }
+          window.LivekitClient = {
+            Room: MockRoom,
+            RoomEvent: {
+              TrackSubscribed: 'trackSubscribed',
+              TrackUnsubscribed: 'trackUnsubscribed',
+              ParticipantConnected: 'participantConnected',
+              ParticipantDisconnected: 'participantDisconnected',
+              ParticipantAttributesChanged: 'participantAttributesChanged',
+              Reconnecting: 'reconnecting',
+              Reconnected: 'reconnected',
+              Disconnected: 'disconnected',
+              AudioPlaybackStatusChanged: 'audioPlaybackStatusChanged',
+            },
+            Track: { Kind: { Audio: 'audio' } },
+          };
+        })();
+      `,
+    });
+  });
+
   await page.addInitScript(() => {
     const fakeTrack = { kind: 'audio', stop() {}, enabled: true };
     const fakeStream = { getTracks: () => [fakeTrack], getAudioTracks: () => [fakeTrack] };
@@ -35,73 +91,9 @@ test('voice session lifecycle, UI states, character container, mute, end session
         enumerateDevices: async () => [{ kind: 'audioinput', deviceId: 'mock-mic-1', label: 'Mock Mic' }],
       },
     });
-
-    class MockRoom {
-      constructor() {
-        this.handlers = new Map();
-        this.remoteParticipants = new Map();
-        this.localParticipant = {
-          trackPublications: new Map(),
-          setMicrophoneEnabled: async () => true,
-        };
-        window.__mockRoom = this;
-      }
-      on(event, fn) {
-        if (!this.handlers.has(event)) this.handlers.set(event, []);
-        this.handlers.get(event).push(fn);
-      }
-      emit(event, ...args) {
-        for (const fn of this.handlers.get(event) || []) fn(...args);
-      }
-      async connect() {
-        this.remoteParticipants.set('agent-1', {
-          identity: 'voxora-agent',
-          attributes: { 'lk.agent.state': 'listening' },
-        });
-        setTimeout(() => {
-          this.emit('participantAttributesChanged', { 'lk.agent.state': 'listening' }, { identity: 'voxora-agent' });
-        }, 50);
-      }
-      async disconnect() {}
-    }
-
-    window.addEventListener('DOMContentLoaded', () => {
-      window.LivekitClient = {
-        Room: MockRoom,
-        RoomEvent: {
-          TrackSubscribed: 'trackSubscribed',
-          TrackUnsubscribed: 'trackUnsubscribed',
-          ParticipantConnected: 'participantConnected',
-          ParticipantDisconnected: 'participantDisconnected',
-          ParticipantAttributesChanged: 'participantAttributesChanged',
-          Reconnecting: 'reconnecting',
-          Reconnected: 'reconnected',
-          Disconnected: 'disconnected',
-          AudioPlaybackStatusChanged: 'audioPlaybackStatusChanged',
-        },
-        Track: { Kind: { Audio: 'audio' } },
-      };
-    });
   });
 
   await loginInBrowser(page, env.baseUrl, env.owner.email);
-
-  // Upload and wait for ready doc
-  const csrf = await page.locator('meta[name="csrf-token"]').getAttribute('content');
-  const tmp = path.join(os.tmpdir(), 'voice-lifecycle-e2e.txt');
-  await fs.writeFile(tmp, 'Project Aurora has a maintenance budget of INR 47,500.\n', 'utf8');
-  const uploadRes = await page.request.post(`${env.baseUrl}/api/v1/documents`, {
-    headers: { 'X-CSRF-Token': csrf },
-    multipart: {
-      file: { name: 'voice-lifecycle-e2e.txt', mimeType: 'text/plain', buffer: await fs.readFile(tmp) },
-    },
-  });
-  await fs.rm(tmp, { force: true }).catch(() => {});
-  docId = (await uploadRes.json()).data.id;
-
-  await expect
-    .poll(async () => (await (await page.request.get(`${env.baseUrl}/api/v1/documents/${docId}/status`)).json()).data.status)
-    .toBe('ready');
 
   // Responsive viewport checks (375px, 800px, 1280px) with zero horizontal overflow
   for (const width of [375, 800, 1280]) {

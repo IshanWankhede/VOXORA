@@ -1,9 +1,5 @@
-/* global window */
 'use strict';
 
-const fs = require('node:fs/promises');
-const os = require('node:os');
-const path = require('node:path');
 const { test, expect } = require('@playwright/test');
 const { startE2EServer, loginInBrowser } = require('./helpers/server');
 
@@ -20,6 +16,13 @@ test.afterAll(async () => {
 });
 
 test('failure handling: mic permission denied, mic missing, LiveKit connect failure, and duplicate end', async ({ browser }) => {
+  const doc = await env.seedReadyDocument(
+    env.owner.id,
+    'failures-e2e.txt',
+    'Failure handling test doc.'
+  );
+  const docId = String(doc._id);
+
   // 1. Microphone permission denied -> shows guidance + Retry, no POST /api/v1/sessions sent
   const deniedCtx = await browser.newContext();
   const deniedPage = await deniedCtx.newPage();
@@ -38,21 +41,6 @@ test('failure handling: mic permission denied, mic missing, LiveKit connect fail
   });
 
   await loginInBrowser(deniedPage, env.baseUrl, env.owner.email);
-  const csrf = await deniedPage.locator('meta[name="csrf-token"]').getAttribute('content');
-  const tmp = path.join(os.tmpdir(), 'failures-e2e.txt');
-  await fs.writeFile(tmp, 'Failure handling test doc.\n', 'utf8');
-  const upRes = await deniedPage.request.post(`${env.baseUrl}/api/v1/documents`, {
-    headers: { 'X-CSRF-Token': csrf },
-    multipart: {
-      file: { name: 'failures-e2e.txt', mimeType: 'text/plain', buffer: await fs.readFile(tmp) },
-    },
-  });
-  await fs.rm(tmp, { force: true }).catch(() => {});
-  const docId = (await upRes.json()).data.id;
-
-  await expect
-    .poll(async () => (await (await deniedPage.request.get(`${env.baseUrl}/api/v1/documents/${docId}/status`)).json()).data.status)
-    .toBe('ready');
 
   let sessionPostCount = 0;
   deniedPage.on('request', (req) => {
@@ -97,6 +85,24 @@ test('failure handling: mic permission denied, mic missing, LiveKit connect fail
   // 3. LiveKit connection failure shows user-friendly error + duplicate end is idempotent
   const lkFailCtx = await browser.newContext();
   const lkFailPage = await lkFailCtx.newPage();
+  await lkFailPage.route('**/vendor/livekit-client.umd.js', async (route) => {
+    await route.fulfill({
+      contentType: 'application/javascript',
+      body: `
+        window.LivekitClient = {
+          Room: class {
+            on() {}
+            async connect() {
+              throw new Error('Simulated LiveKit WebSocket failure');
+            }
+            async disconnect() {}
+          },
+          RoomEvent: {},
+          Track: { Kind: { Audio: 'audio' } },
+        };
+      `,
+    });
+  });
   await lkFailPage.addInitScript(() => {
     const fakeTrack = { kind: 'audio', stop() {} };
     Object.defineProperty(navigator, 'mediaDevices', {
@@ -106,19 +112,6 @@ test('failure handling: mic permission denied, mic missing, LiveKit connect fail
         enumerateDevices: async () => [],
       },
     });
-    window.addEventListener('DOMContentLoaded', () => {
-      window.LivekitClient = {
-        Room: class {
-          on() {}
-          async connect() {
-            throw new Error('Simulated LiveKit WebSocket failure');
-          }
-          async disconnect() {}
-        },
-        RoomEvent: {},
-        Track: { Kind: { Audio: 'audio' } },
-      };
-    });
   });
   await loginInBrowser(lkFailPage, env.baseUrl, env.owner.email);
   await lkFailPage.goto(`${env.baseUrl}/voice`);
@@ -126,7 +119,6 @@ test('failure handling: mic permission denied, mic missing, LiveKit connect fail
   await lkFailPage.click('#voice-start-btn');
   await expect(lkFailPage.locator('#voice-error-banner')).toBeVisible();
 
-  // Verify duplicate end is handled cleanly without error
   const csrf2 = await lkFailPage.locator('meta[name="csrf-token"]').getAttribute('content');
   const sRes = await lkFailPage.request.post(`${env.baseUrl}/api/v1/sessions`, {
     headers: { 'X-CSRF-Token': csrf2 },

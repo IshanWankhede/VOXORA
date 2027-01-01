@@ -25,6 +25,7 @@ function startAgentWorker() {
       wsURL: env.LIVEKIT_URL,
       apiKey: env.LIVEKIT_API_KEY,
       apiSecret: env.LIVEKIT_API_SECRET,
+      initializeProcessTimeout: 30_000,
     })
   );
 }

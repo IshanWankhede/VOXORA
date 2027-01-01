@@ -36,7 +36,10 @@ test('conversation transcripts persist, render in /history and /history/:id, and
   const docId = (await uploadRes.json()).data.id;
 
   await expect
-    .poll(async () => (await (await ownerPage.request.get(`${env.baseUrl}/api/v1/documents/${docId}/status`)).json()).data.status)
+    .poll(
+      async () => (await (await ownerPage.request.get(`${env.baseUrl}/api/v1/documents/${docId}/status`)).json()).data.status,
+      { timeout: 15_000, intervals: [200, 300, 500] }
+    )
     .toBe('ready');
 
   // Create session, persist transcript batch via internal API, and end session

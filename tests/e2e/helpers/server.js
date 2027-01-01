@@ -12,6 +12,8 @@ const { createVoiceSessionService } = require('../../../src/services/voiceSessio
 const { createIngestionWorker } = require('../../../src/jobs/ingestionWorker');
 const { createEmbedder } = require('../../../src/adapters/embedding');
 const { createMemoryVectorStore } = require('../../../src/adapters/vector/memory');
+const Document = require('../../../src/models/Document');
+const DocumentChunk = require('../../../src/models/DocumentChunk');
 const { startTestDb, clearTestDb, stopTestDb } = require('../../helpers/db');
 
 async function startE2EServer() {
@@ -104,12 +106,43 @@ async function startE2EServer() {
     await fs.rm(storageDir, { recursive: true, force: true });
   }
 
+  async function seedReadyDocument(userId, name, text) {
+    const vec = await embedder.embedDocument({ title: name, text });
+    const doc = await Document.create({
+      userId,
+      originalName: name,
+      storageKey: `e2e/${Date.now()}-${name}`,
+      storageProvider: 'local',
+      mimeType: 'text/plain',
+      sizeBytes: Buffer.byteLength(text, 'utf8'),
+      sha256: require('node:crypto').createHash('sha256').update(`${userId}:${name}:${text}`).digest('hex'),
+      status: 'ready',
+      stage: 'ready',
+      activeVersion: 1,
+      chunkCount: 1,
+      charCount: text.length,
+      embeddingModel: embedder.model,
+      embeddingDims: embedder.dims,
+    });
+    await DocumentChunk.create({
+      userId,
+      documentId: doc._id,
+      version: 1,
+      index: 0,
+      page: 1,
+      text,
+      embedding: vec,
+    });
+    return doc;
+  }
+
   return {
     baseUrl,
     owner,
     other,
     internalToken: 'e2e-internal-service-token-1234567890',
     storageDir,
+    seedReadyDocument,
     stop,
   };
 }
