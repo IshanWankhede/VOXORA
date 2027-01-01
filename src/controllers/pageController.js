@@ -209,6 +209,7 @@ function renderDocumentDetail(req, res) {
 }
 
 async function renderVoice(req, res) {
+  res.setHeader('Cache-Control', 'no-store');
   let readyDocuments = [];
   let openSessionId = '';
   let isEmailVerified = true;

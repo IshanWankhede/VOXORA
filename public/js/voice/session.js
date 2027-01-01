@@ -248,6 +248,129 @@
     );
   }
 
+  let docFetchInFlight = null;
+
+  function syncStartButtonState() {
+    if (!ui.startBtn) {
+      return;
+    }
+    const emailVerified = ui.startBtn.getAttribute('data-email-verified') !== 'false';
+    const hasSelection = getSelectedDocumentIds().length > 0;
+    ui.startBtn.disabled = !emailVerified || !hasSelection;
+  }
+
+  function applyDocSearchFilter() {
+    if (!ui.docSearch || !ui.docList) {
+      return;
+    }
+    const q = ui.docSearch.value.trim().toLowerCase();
+    ui.docList.querySelectorAll('.voice-doc-item').forEach((item) => {
+      const name = (item.getAttribute('data-doc-name') || '').toLowerCase();
+      item.hidden = Boolean(q && !name.includes(q));
+    });
+  }
+
+  function renderReadyDocuments(items) {
+    if (!ui.docList) {
+      return;
+    }
+    const prevSelected = new Set(getSelectedDocumentIds());
+    const readyItems = Array.isArray(items)
+      ? items.filter((d) => d && d.id && d.status === 'ready')
+      : [];
+
+    ui.docList.replaceChildren();
+    readyItems.forEach((doc) => {
+      const label = document.createElement('label');
+      label.className = 'voice-doc-item';
+      label.setAttribute('data-doc-name', doc.name || 'Document');
+
+      const main = document.createElement('span');
+      main.className = 'voice-doc-item-main';
+
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.value = String(doc.id);
+      checkbox.setAttribute('data-doc-name', doc.name || 'Document');
+      checkbox.checked = prevSelected.has(String(doc.id));
+
+      const nameSpan = document.createElement('span');
+      nameSpan.className = 'voice-doc-name';
+      nameSpan.textContent = doc.name || 'Document';
+
+      main.appendChild(checkbox);
+      main.appendChild(nameSpan);
+
+      const badge = document.createElement('span');
+      badge.className = 'badge badge-active';
+      badge.textContent = 'ready';
+
+      label.appendChild(main);
+      label.appendChild(badge);
+      ui.docList.appendChild(label);
+    });
+
+    const hasDocs = readyItems.length > 0;
+    ui.docList.hidden = !hasDocs;
+    if (ui.docEmpty) {
+      ui.docEmpty.hidden = hasDocs;
+    }
+    if (ui.docError) {
+      ui.docError.hidden = true;
+    }
+    applyDocSearchFilter();
+    syncStartButtonState();
+  }
+
+  async function refreshReadyDocuments() {
+    if (!ui.docList) {
+      return null;
+    }
+    if (docFetchInFlight) {
+      return docFetchInFlight;
+    }
+
+    const hasRenderedItems = ui.docList.querySelectorAll('.voice-doc-item').length > 0;
+    if (ui.docLoading && !hasRenderedItems) {
+      ui.docLoading.hidden = false;
+    }
+    if (ui.docError) {
+      ui.docError.hidden = true;
+    }
+
+    const authFetch =
+      window.VOXORAAuth && typeof window.VOXORAAuth.fetch === 'function'
+        ? window.VOXORAAuth.fetch.bind(window.VOXORAAuth)
+        : window.fetch.bind(window);
+
+    docFetchInFlight = (async () => {
+      try {
+        const res = await authFetch('/api/v1/documents?status=ready&limit=100', {
+          credentials: 'same-origin',
+        });
+        if (!res.ok) {
+          throw new Error(`HTTP_${res.status}`);
+        }
+        const payload = await res.json().catch(() => null);
+        const items = payload && Array.isArray(payload.data) ? payload.data : [];
+        renderReadyDocuments(items);
+        return items;
+      } catch {
+        if (ui.docError) {
+          ui.docError.hidden = false;
+        }
+        return null;
+      } finally {
+        if (ui.docLoading) {
+          ui.docLoading.hidden = true;
+        }
+        docFetchInFlight = null;
+      }
+    })();
+
+    return docFetchInFlight;
+  }
+
   async function refreshMicDevices() {
     if (!ui.micSelect) {
       return;
@@ -733,14 +856,23 @@
   }
 
   if (ui.docSearch && ui.docList) {
-    ui.docSearch.addEventListener('input', () => {
-      const q = ui.docSearch.value.trim().toLowerCase();
-      ui.docList.querySelectorAll('.voice-doc-item').forEach((item) => {
-        const name = (item.getAttribute('data-doc-name') || '').toLowerCase();
-        item.hidden = Boolean(q && !name.includes(q));
-      });
+    ui.docSearch.addEventListener('input', applyDocSearchFilter);
+  }
+
+  if (ui.docList) {
+    ui.docList.addEventListener('change', (event) => {
+      if (event && event.target && event.target.type === 'checkbox') {
+        syncStartButtonState();
+      }
     });
   }
+
+  syncStartButtonState();
+  refreshReadyDocuments().catch(() => {});
+
+  window.addEventListener('pageshow', () => {
+    refreshReadyDocuments().catch(() => {});
+  });
 
   if (ui.startBtn) {
     ui.startBtn.addEventListener('click', () => {

@@ -29,7 +29,10 @@
     const transcriptToggle = document.getElementById('voice-transcript-toggle');
     const transcriptPanel = document.getElementById('voice-transcript-panel');
     const docSearch = document.getElementById('voice-doc-search');
+    const docLoading = document.getElementById('voice-doc-loading');
+    const docError = document.getElementById('voice-doc-error');
     const docList = document.getElementById('voice-doc-list');
+    const docEmpty = document.getElementById('voice-doc-empty');
     const docChips = document.getElementById('voice-doc-chips');
     const languageSelect = document.getElementById('voice-language');
     const micSelect = document.getElementById('voice-microphone');
@@ -160,7 +163,10 @@
       transcriptToggle,
       transcriptPanel,
       docSearch,
+      docLoading,
+      docError,
       docList,
+      docEmpty,
       languageSelect,
       micSelect,
       audioContainer,

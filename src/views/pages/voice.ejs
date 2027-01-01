@@ -65,30 +65,44 @@
         />
       </div>
 
-      <% if (readyDocuments && readyDocuments.length > 0) { %>
-        <div id="voice-doc-list" class="voice-doc-list" role="group" aria-label="Ready documents">
-          <% readyDocuments.forEach((doc) => { %>
-            <label class="voice-doc-item" data-doc-name="<%= doc.name %>">
-              <span class="voice-doc-item-main">
-                <input
-                  type="checkbox"
-                  value="<%= doc.id %>"
-                  data-doc-name="<%= doc.name %>"
-                />
-                <span class="voice-doc-name"><%= doc.name %></span>
-              </span>
-              <span class="badge badge-active">ready</span>
-            </label>
-          <% }) %>
-        </div>
-      <% } else { %>
+      <div id="voice-doc-loading" class="notice" role="status" hidden>
+        Loading ready documents…
+      </div>
+
+      <div id="voice-doc-error" class="notice notice-danger" role="alert" hidden>
+        Could not load ready documents. Please refresh and try again.
+      </div>
+
+      <div
+        id="voice-doc-list"
+        class="voice-doc-list"
+        role="group"
+        aria-label="Ready documents"
+        <% if (!readyDocuments || readyDocuments.length === 0) { %>hidden<% } %>
+      >
+        <% (readyDocuments || []).forEach((doc) => { %>
+          <label class="voice-doc-item" data-doc-name="<%= doc.name %>">
+            <span class="voice-doc-item-main">
+              <input
+                type="checkbox"
+                value="<%= doc.id %>"
+                data-doc-name="<%= doc.name %>"
+              />
+              <span class="voice-doc-name"><%= doc.name %></span>
+            </span>
+            <span class="badge badge-active">ready</span>
+          </label>
+        <% }) %>
+      </div>
+
+      <div id="voice-doc-empty" <% if (readyDocuments && readyDocuments.length > 0) { %>hidden<% } %>>
         <%- include('../partials/empty', {
           heading: 'No ready documents',
           message: 'Upload and process at least one document before starting a voice session.',
           actionHref: '/documents/upload',
           actionLabel: 'Upload document'
         }) %>
-      <% } %>
+      </div>
     </section>
 
     <section class="card stack-md" aria-labelledby="voice-setup-heading">
@@ -121,7 +135,8 @@
         class="btn btn-primary btn-full"
         data-cursor="interactive"
         data-cursor-label="START"
-        <% if (!readyDocuments || readyDocuments.length === 0 || (typeof isEmailVerified !== 'undefined' && !isEmailVerified)) { %>disabled<% } %>
+        data-email-verified="<%= typeof isEmailVerified !== 'undefined' && !isEmailVerified ? 'false' : 'true' %>"
+        disabled
       >
         Start conversation
       </button>
