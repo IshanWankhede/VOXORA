@@ -25,6 +25,24 @@ test('security headers and CSP disallow unsafe-inline and hide x-powered-by', as
   assert.match(csp, /script-src 'self'/);
   assert.match(csp, /object-src 'none'/);
   assert.match(csp, /frame-ancestors 'none'/);
+
+  const localApp = createApp({
+    storageProvider: 'local',
+    sessionMiddleware: (_req, _res, next) => next(),
+    internal: { token: INTERNAL_TOKEN },
+  });
+  const localCsp = (await request(localApp).get('/healthz')).headers['content-security-policy'];
+  assert.equal(localCsp.includes('https://api.cloudinary.com'), false);
+
+  const cloudApp = createApp({
+    storageProvider: 'cloudinary',
+    sessionMiddleware: (_req, _res, next) => next(),
+    internal: { token: INTERNAL_TOKEN },
+  });
+  const cloudCsp = (await request(cloudApp).get('/healthz')).headers['content-security-policy'];
+  assert.match(cloudCsp, /connect-src[^;]*https:\/\/api\.cloudinary\.com/);
+  assert.equal(cloudCsp.includes("'unsafe-inline'"), false);
+  assert.match(cloudCsp, /object-src 'none'/);
 });
 
 test('every admin API route rejects unauthenticated requests with 401', async () => {

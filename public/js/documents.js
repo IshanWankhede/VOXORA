@@ -134,22 +134,31 @@
 
       try {
         const declaredMime = inferMimeType(file.name, file.type);
-        const sigRes = await fetch('/api/v1/documents/upload-signature', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-CSRF-Token': getCsrfToken(),
-          },
-          body: JSON.stringify({
-            originalName: file.name,
-            mimeType: declaredMime,
-            sizeBytes: file.size,
-          }),
-        });
+        let sigRes;
+        try {
+          sigRes = await fetch('/api/v1/documents/upload-signature', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-CSRF-Token': getCsrfToken(),
+            },
+            body: JSON.stringify({
+              originalName: file.name,
+              mimeType: declaredMime,
+              sizeBytes: file.size,
+            }),
+          });
+        } catch {
+          errorEl.textContent = 'Network error while preparing upload. Please try again.';
+          errorEl.hidden = false;
+          return;
+        }
+
         const sigPayload = await sigRes.json().catch(() => ({}));
         if (!sigRes.ok) {
           errorEl.textContent =
-            (sigPayload.error && sigPayload.error.message) || 'Upload failed. Please try again.';
+            (sigPayload.error && sigPayload.error.message) ||
+            'Could not initialize document upload. Please try again.';
           errorEl.hidden = false;
           return;
         }
@@ -166,39 +175,59 @@
           }
           directForm.append('file', file);
 
-          const cloudRes = await fetch(sigPayload.data.uploadUrl, {
-            method: 'POST',
-            body: directForm,
-          });
-          if (!cloudRes.ok) {
-            errorEl.textContent = 'Direct storage upload failed. Please try again.';
+          let cloudRes;
+          try {
+            cloudRes = await fetch(sigPayload.data.uploadUrl, {
+              method: 'POST',
+              body: directForm,
+            });
+          } catch {
+            errorEl.textContent = 'Unable to reach document storage service. Please try again.';
             errorEl.hidden = false;
             return;
           }
 
-          res = await fetch('/api/v1/documents/complete-upload', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'X-CSRF-Token': getCsrfToken(),
-            },
-            body: JSON.stringify({
-              uploadToken: sigPayload.data.uploadToken,
-              storageKey: sigPayload.data.storageKey,
-              originalName: file.name,
-              mimeType: declaredMime,
-              sizeBytes: file.size,
-            }),
-          });
+          if (!cloudRes.ok) {
+            errorEl.textContent = `Document storage rejected the upload (HTTP ${cloudRes.status}). Please try again.`;
+            errorEl.hidden = false;
+            return;
+          }
+
+          try {
+            res = await fetch('/api/v1/documents/complete-upload', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-Token': getCsrfToken(),
+              },
+              body: JSON.stringify({
+                uploadToken: sigPayload.data.uploadToken,
+                storageKey: sigPayload.data.storageKey,
+                originalName: file.name,
+                mimeType: declaredMime,
+                sizeBytes: file.size,
+              }),
+            });
+          } catch {
+            errorEl.textContent = 'Network error while finalizing upload. Please try again.';
+            errorEl.hidden = false;
+            return;
+          }
           payload = await res.json().catch(() => ({}));
         } else {
-          res = await fetch('/api/v1/documents', {
-            method: 'POST',
-            headers: {
-              'X-CSRF-Token': getCsrfToken(),
-            },
-            body: formData,
-          });
+          try {
+            res = await fetch('/api/v1/documents', {
+              method: 'POST',
+              headers: {
+                'X-CSRF-Token': getCsrfToken(),
+              },
+              body: formData,
+            });
+          } catch {
+            errorEl.textContent = 'Network error during upload. Please try again.';
+            errorEl.hidden = false;
+            return;
+          }
           payload = await res.json().catch(() => ({}));
         }
 
@@ -210,10 +239,11 @@
         }
 
         errorEl.textContent =
-          (payload.error && payload.error.message) || 'Upload failed. Please try again.';
+          (payload.error && payload.error.message) ||
+          'Upload verification failed. Please try again.';
         errorEl.hidden = false;
       } catch {
-        errorEl.textContent = 'Network error during upload. Please try again.';
+        errorEl.textContent = 'Unexpected error during upload. Please try again.';
         errorEl.hidden = false;
       } finally {
         submitBtn.disabled = false;

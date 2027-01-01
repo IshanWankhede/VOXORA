@@ -34,7 +34,7 @@ const LENIS_MIN = path.resolve(
   '../node_modules/lenis/dist/lenis.min.js'
 );
 
-function buildConnectSrc() {
+function buildConnectSrc(storageProvider = env.STORAGE_PROVIDER) {
   const sources = ["'self'"];
   if (env.LIVEKIT_URL) {
     try {
@@ -43,6 +43,9 @@ function buildConnectSrc() {
     } catch {
       // Ignore malformed URL in non-voice contexts
     }
+  }
+  if (storageProvider === 'cloudinary') {
+    sources.push('https://api.cloudinary.com');
   }
   return sources;
 }
@@ -78,7 +81,7 @@ function createApp(options = {}) {
           styleSrc: ["'self'"],
           imgSrc: ["'self'", 'data:'],
           fontSrc: ["'self'"],
-          connectSrc: buildConnectSrc(),
+          connectSrc: buildConnectSrc(options.storageProvider),
           objectSrc: ["'none'"],
           baseUri: ["'self'"],
           formAction: ["'self'"],
