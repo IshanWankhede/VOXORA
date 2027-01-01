@@ -59,6 +59,27 @@ function createLocalStorage(options = {}) {
     return targetPath;
   }
 
+  async function storeFromTemp(tempPath, storageKey) {
+    const targetPath = await moveFromTemp(tempPath, storageKey);
+    return {
+      provider: 'local',
+      storageKey,
+      filePath: targetPath,
+    };
+  }
+
+  async function materializeToTemp(storageKey) {
+    const filePath = getFilePath(storageKey);
+    return {
+      filePath,
+      cleanup: async () => {},
+    };
+  }
+
+  function getSignedDownloadUrl() {
+    return null;
+  }
+
   async function deleteFile(storageKey) {
     try {
       const targetPath = getFilePath(storageKey);
@@ -86,12 +107,16 @@ function createLocalStorage(options = {}) {
   }
 
   return {
+    provider: 'local',
     rootDir,
     tempDir,
     ensureDirs,
     generateKey,
     getFilePath,
     moveFromTemp,
+    storeFromTemp,
+    materializeToTemp,
+    getSignedDownloadUrl,
     deleteFile,
     deleteTempFile,
   };

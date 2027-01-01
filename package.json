@@ -27,6 +27,7 @@
     "@livekit/agents-plugin-silero": "1.12.0",
     "@livekit/protocol": "1.56.0",
     "argon2": "0.45.2",
+    "cloudinary": "^2.12.1",
     "connect-mongo": "6.0.0",
     "csrf-sync": "4.2.1",
     "dotenv": "18.0.10",

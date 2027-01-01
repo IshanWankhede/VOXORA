@@ -69,6 +69,8 @@ function createDocumentsRouter(options = {}) {
     Math.max(env.MAX_UPLOAD_BYTES, env.MAX_PDF_BYTES, env.MAX_DOCX_BYTES, env.MAX_TXT_BYTES);
   const documentService = options.documentService || createDocumentService({
     storageDir: options.storageDir || env.STORAGE_DIR,
+    storageProvider: options.storageProvider,
+    cloudinary: options.cloudinary,
     maxUploadBytes: options.maxUploadBytes,
   });
   const controller = createDocumentController(documentService);
@@ -86,6 +88,7 @@ function createDocumentsRouter(options = {}) {
   );
   router.get('/', validate(listQuerySchema, 'query'), asyncHandler(controller.list));
   router.get('/:id', asyncHandler(controller.getById));
+  router.get('/:id/download', asyncHandler(controller.download));
   router.get('/:id/status', asyncHandler(controller.getStatus));
   router.post('/:id/reprocess', csrfProtection, asyncHandler(controller.reprocess));
   router.delete('/:id', csrfProtection, asyncHandler(controller.remove));

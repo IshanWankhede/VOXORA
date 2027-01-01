@@ -9,7 +9,7 @@ const DocumentChunk = require('../models/DocumentChunk');
 const VoiceSession = require('../models/VoiceSession');
 const AppError = require('../utils/AppError');
 const { validateUploadedFile } = require('../utils/fileSignature');
-const { createLocalStorage } = require('../adapters/storage/localStorage');
+const { createStorage } = require('../adapters/storage');
 
 const SORT_ALLOWLIST = Object.freeze({
   createdAt: { createdAt: 1 },
@@ -57,7 +57,13 @@ function toDocumentSummary(doc) {
 }
 
 function createDocumentService(options = {}) {
-  const storage = options.storage || createLocalStorage({ storageDir: options.storageDir });
+  const storage =
+    options.storage ||
+    createStorage({
+      storageDir: options.storageDir,
+      provider: options.storageProvider,
+      ...(options.cloudinary || {}),
+    });
 
   async function ingestUpload({ userId, file }) {
     if (!file) {
@@ -66,7 +72,9 @@ function createDocumentService(options = {}) {
 
     let createdDoc = null;
     let fileMoved = false;
-    const storageKey = storage.generateKey();
+    let stored = null;
+    const ext = path.extname(String(file.originalname || '')).toLowerCase();
+    const storageKey = storage.generateKey(ext);
 
     try {
       const { mimeType } = await validateUploadedFile(file, {
@@ -75,19 +83,24 @@ function createDocumentService(options = {}) {
       const sha256 = await sha256File(file.path);
       const originalName = sanitizeDisplayName(file.originalname);
 
-      await storage.moveFromTemp(file.path, storageKey);
+      stored = await storage.storeFromTemp(file.path, storageKey);
       fileMoved = true;
 
       try {
-        createdDoc = await Document.create({
+        const docPayload = {
           userId,
           originalName,
-          storageKey,
+          storageKey: stored.storageKey || storageKey,
+          storageProvider: stored.provider || storage.provider || 'local',
           mimeType,
           sizeBytes: file.size,
           sha256,
           status: 'queued',
-        });
+        };
+        if (stored.cloudinary) {
+          docPayload.cloudinary = stored.cloudinary;
+        }
+        createdDoc = await Document.create(docPayload);
       } catch (err) {
         if (err && err.code === 11000) {
           throw new AppError('DUPLICATE_DOCUMENT', 409, 'This document has already been uploaded');
@@ -98,7 +111,12 @@ function createDocumentService(options = {}) {
       return toDocumentSummary(createdDoc);
     } catch (err) {
       if (fileMoved && !createdDoc) {
-        await storage.deleteFile(storageKey).catch(() => {});
+        await storage
+          .deleteFile(
+            stored && stored.storageKey ? stored.storageKey : storageKey,
+            stored ? stored.cloudinary : undefined
+          )
+          .catch(() => {});
       }
       throw err;
     } finally {
@@ -143,14 +161,20 @@ function createDocumentService(options = {}) {
     };
   }
 
-  async function readPreview(storageKey, maxChars = 1000) {
-    try {
-      const normalizedPath = `${storage.getFilePath(storageKey)}.txt`;
-      const text = await fs.promises.readFile(normalizedPath, 'utf8');
-      return text.slice(0, maxChars);
-    } catch {
-      return null;
+  async function readPreview(doc, maxChars = 1000) {
+    if (doc && typeof doc.previewText === 'string' && doc.previewText.length > 0) {
+      return doc.previewText.slice(0, maxChars);
     }
+    if (storage.provider === 'local' && typeof storage.getFilePath === 'function') {
+      try {
+        const normalizedPath = `${storage.getFilePath(doc.storageKey)}.txt`;
+        const text = await fs.promises.readFile(normalizedPath, 'utf8');
+        return text.slice(0, maxChars);
+      } catch {
+        return null;
+      }
+    }
+    return null;
   }
 
   async function getDocument({ userId, documentId }) {
@@ -162,8 +186,43 @@ function createDocumentService(options = {}) {
       throw new AppError('NOT_FOUND', 404, 'Document not found');
     }
     const summary = toDocumentSummary(doc);
-    summary.preview = await readPreview(doc.storageKey);
+    summary.preview = await readPreview(doc);
     return summary;
+  }
+
+  async function getDownloadInfo({ userId, documentId }) {
+    if (!mongoose.isValidObjectId(documentId)) {
+      throw new AppError('NOT_FOUND', 404, 'Document not found');
+    }
+    const doc = await Document.findOne({ _id: documentId, userId });
+    if (!doc) {
+      throw new AppError('NOT_FOUND', 404, 'Document not found');
+    }
+
+    if (doc.storageProvider === 'cloudinary' || storage.provider === 'cloudinary') {
+      const signed = storage.getSignedDownloadUrl(doc.storageKey, {
+        ...(doc.cloudinary || {}),
+        attachment: true,
+      });
+      if (!signed || !signed.url) {
+        throw new AppError('STORAGE_ERROR', 500, 'Signed download URL unavailable');
+      }
+      return {
+        provider: 'cloudinary',
+        url: signed.url,
+        expiresAt: signed.expiresAt,
+        expiresInSeconds: signed.expiresInSeconds,
+        fileName: doc.originalName,
+        mimeType: doc.mimeType,
+      };
+    }
+
+    return {
+      provider: 'local',
+      filePath: storage.getFilePath(doc.storageKey),
+      fileName: doc.originalName,
+      mimeType: doc.mimeType,
+    };
   }
 
   async function getDocumentStatus({ userId, documentId }) {
@@ -227,13 +286,16 @@ function createDocumentService(options = {}) {
           stage: 1,
           error: 1,
           leaseUntil: 1,
+          previewText: 1,
         },
       },
       { returnDocument: 'after' }
     );
 
-    const normalizedPath = `${storage.getFilePath(existing.storageKey)}.txt`;
-    await fs.promises.unlink(normalizedPath).catch(() => {});
+    if (storage.provider === 'local' && typeof storage.getFilePath === 'function') {
+      const normalizedPath = `${storage.getFilePath(existing.storageKey)}.txt`;
+      await fs.promises.unlink(normalizedPath).catch(() => {});
+    }
 
     return toDocumentSummary(updated);
   }
@@ -248,8 +310,10 @@ function createDocumentService(options = {}) {
       throw new AppError('NOT_FOUND', 404, 'Document not found');
     }
     await DocumentChunk.deleteMany({ documentId: doc._id, userId });
-    await storage.deleteFile(doc.storageKey);
-    await fs.promises.unlink(`${storage.getFilePath(doc.storageKey)}.txt`).catch(() => {});
+    await storage.deleteFile(doc.storageKey, doc.cloudinary || undefined);
+    if (storage.provider === 'local' && typeof storage.getFilePath === 'function') {
+      await fs.promises.unlink(`${storage.getFilePath(doc.storageKey)}.txt`).catch(() => {});
+    }
   }
 
   async function listDocumentChunks({ userId, documentId, page = 1, limit = 20 }) {
@@ -302,6 +366,7 @@ function createDocumentService(options = {}) {
     ingestUpload,
     listDocuments,
     getDocument,
+    getDownloadInfo,
     getDocumentStatus,
     reprocessDocument,
     deleteDocument,

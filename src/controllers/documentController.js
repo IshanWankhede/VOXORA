@@ -95,6 +95,44 @@ function createDocumentController(documentService) {
     });
   }
 
+  async function download(req, res) {
+    const info = await documentService.getDownloadInfo({
+      userId: req.adminId,
+      documentId: req.params.id,
+    });
+
+    await auditService.recordAudit({
+      actorId: req.adminId,
+      action: 'document.download',
+      targetType: 'Document',
+      targetId: req.params.id,
+      ip: req.ip,
+      meta: { provider: info.provider },
+    });
+
+    if (info.provider === 'cloudinary') {
+      return res.status(200).json({
+        data: {
+          url: info.url,
+          expiresAt: info.expiresAt,
+          expiresInSeconds: info.expiresInSeconds,
+          fileName: info.fileName,
+          mimeType: info.mimeType,
+        },
+        meta: {
+          requestId: req.id,
+        },
+      });
+    }
+
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${String(info.fileName || 'document').replace(/"/g, '')}"`
+    );
+    return res.sendFile(info.filePath);
+  }
+
   async function remove(req, res) {
     await documentService.deleteDocument({
       userId: req.adminId,
@@ -116,6 +154,7 @@ function createDocumentController(documentService) {
     upload,
     list,
     getById,
+    download,
     getStatus,
     reprocess,
     remove,

@@ -24,6 +24,23 @@ const documentSchema = new Schema(
       type: String,
       required: true,
     },
+    storageProvider: {
+      type: String,
+      enum: ['local', 'cloudinary'],
+      default: 'local',
+    },
+    cloudinary: {
+      publicId: String,
+      assetId: String,
+      resourceType: String,
+      deliveryType: String,
+      format: String,
+      version: Number,
+    },
+    previewText: {
+      type: String,
+      maxlength: 1000,
+    },
     mimeType: {
       type: String,
       required: true,

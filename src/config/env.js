@@ -27,7 +27,21 @@ const envSchema = z
       (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
       z.string().min(16).optional()
     ),
+    STORAGE_PROVIDER: z.enum(['local', 'cloudinary']).default('local'),
     STORAGE_DIR: z.string().min(1).default('./storage'),
+    CLOUDINARY_CLOUD_NAME: z.preprocess(
+      (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+      z.string().min(1).optional()
+    ),
+    CLOUDINARY_API_KEY: z.preprocess(
+      (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+      z.string().min(1).optional()
+    ),
+    CLOUDINARY_API_SECRET: z.preprocess(
+      (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+      z.string().min(1).optional()
+    ),
+    CLOUDINARY_FOLDER: z.string().min(1).default('voxora/documents'),
     MAX_UPLOAD_BYTES: z.coerce.number().int().min(1).max(50 * 1024 * 1024).default(10485760),
     MAX_PDF_BYTES: z.coerce.number().int().min(1).max(50 * 1024 * 1024).default(10485760),
     MAX_DOCX_BYTES: z.coerce.number().int().min(1).max(50 * 1024 * 1024).default(10485760),
@@ -210,6 +224,29 @@ const envSchema = z
         });
       }
     }
+    if (data.STORAGE_PROVIDER === 'cloudinary') {
+      if (!data.CLOUDINARY_CLOUD_NAME) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['CLOUDINARY_CLOUD_NAME'],
+          message: 'CLOUDINARY_CLOUD_NAME is required when STORAGE_PROVIDER is cloudinary',
+        });
+      }
+      if (!data.CLOUDINARY_API_KEY) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['CLOUDINARY_API_KEY'],
+          message: 'CLOUDINARY_API_KEY is required when STORAGE_PROVIDER is cloudinary',
+        });
+      }
+      if (!data.CLOUDINARY_API_SECRET) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['CLOUDINARY_API_SECRET'],
+          message: 'CLOUDINARY_API_SECRET is required when STORAGE_PROVIDER is cloudinary',
+        });
+      }
+    }
   });
 
 /**
@@ -235,7 +272,12 @@ function loadConfig(sourceEnv = process.env) {
     LOG_LEVEL: resolvedLogLevel,
     MONGODB_URI: parsed.MONGODB_URI,
     SESSION_SECRET: parsed.SESSION_SECRET,
+    STORAGE_PROVIDER: parsed.STORAGE_PROVIDER,
     STORAGE_DIR: parsed.STORAGE_DIR,
+    CLOUDINARY_CLOUD_NAME: parsed.CLOUDINARY_CLOUD_NAME,
+    CLOUDINARY_API_KEY: parsed.CLOUDINARY_API_KEY,
+    CLOUDINARY_API_SECRET: parsed.CLOUDINARY_API_SECRET,
+    CLOUDINARY_FOLDER: parsed.CLOUDINARY_FOLDER,
     MAX_UPLOAD_BYTES: parsed.MAX_UPLOAD_BYTES,
     MAX_PDF_BYTES: parsed.MAX_PDF_BYTES,
     MAX_DOCX_BYTES: parsed.MAX_DOCX_BYTES,

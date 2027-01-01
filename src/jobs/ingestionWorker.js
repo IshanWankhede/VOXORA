@@ -4,7 +4,7 @@ const fs = require('node:fs/promises');
 const mongoose = require('mongoose');
 const Document = require('../models/Document');
 const DocumentChunk = require('../models/DocumentChunk');
-const { createLocalStorage } = require('../adapters/storage/localStorage');
+const { createStorage } = require('../adapters/storage');
 const { createEmbedder } = require('../adapters/embedding');
 const { extractInWorker } = require('../services/extraction');
 const { chunkText } = require('../services/chunking');
@@ -50,7 +50,13 @@ async function embedChunksWithConcurrency(chunks, { title, embedder, onProgress 
 }
 
 function createIngestionWorker(options = {}) {
-  const storage = options.storage || createLocalStorage({ storageDir: options.storageDir });
+  const storage =
+    options.storage ||
+    createStorage({
+      storageDir: options.storageDir,
+      provider: options.storageProvider,
+      ...(options.cloudinary || {}),
+    });
   const pollIntervalMs = options.pollIntervalMs || DEFAULT_POLL_INTERVAL_MS;
   const extractFn = options.extractFn || extractInWorker;
   const embedder = options.embedder || createEmbedder();
@@ -118,11 +124,16 @@ function createIngestionWorker(options = {}) {
       return null;
     }
 
-    const filePath = storage.getFilePath(doc.storageKey);
-    const extracted = await extractFn({
-      filePath,
-      mimeType: doc.mimeType,
-    });
+    const materialized = await storage.materializeToTemp(doc.storageKey, doc.cloudinary || {});
+    let extracted;
+    try {
+      extracted = await extractFn({
+        filePath: materialized.filePath,
+        mimeType: doc.mimeType,
+      });
+    } finally {
+      await materialized.cleanup();
+    }
 
     if (!extracted.ok) {
       await markFailed(
@@ -134,9 +145,11 @@ function createIngestionWorker(options = {}) {
       return { id: String(doc._id), status: 'failed', code: extracted.code };
     }
 
-    const normalizedPath = `${filePath}.txt`;
-    await storage.ensureDirs();
-    await fs.writeFile(normalizedPath, extracted.text, 'utf8');
+    if (storage.provider === 'local' && typeof storage.getFilePath === 'function') {
+      const normalizedPath = `${storage.getFilePath(doc.storageKey)}.txt`;
+      await storage.ensureDirs();
+      await fs.writeFile(normalizedPath, extracted.text, 'utf8');
+    }
 
     // Stage: chunk
     await Document.updateOne(
@@ -145,6 +158,7 @@ function createIngestionWorker(options = {}) {
         $set: {
           stage: 'chunk',
           charCount: extracted.charCount,
+          previewText: extracted.text.slice(0, 1000),
           warnings: extracted.warnings || [],
           leaseUntil: new Date(Date.now() + LEASE_MS),
         },
