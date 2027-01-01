@@ -34,3 +34,14 @@ test('OCI Compose runs only worker and agent with immutable IMAGE_TAG and no exp
   assert.doesNotMatch(ociCompose, /^\s*ports:/m);
   assert.match(ociCompose, /\$\{IMAGE_TAG:\?IMAGE_TAG is required\}/);
 });
+
+test('vercel.json disables Express auto-detection of src/app.js and api/index.js exports a handler function', () => {
+  const vercel = JSON.parse(fs.readFileSync(path.join(ROOT, 'vercel.json'), 'utf8'));
+  assert.equal(vercel.version, 2);
+  assert.equal(vercel.framework, null);
+  assert.ok(Array.isArray(vercel.rewrites));
+  assert.equal(vercel.rewrites[0].destination, '/api/index.js');
+
+  const handler = require(path.join(ROOT, 'api/index.js'));
+  assert.equal(typeof handler, 'function');
+});
