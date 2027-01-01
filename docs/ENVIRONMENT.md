@@ -5,8 +5,9 @@ Template: [.env.example](../.env.example). Validated at startup; values are neve
 |---|---|---|
 | NODE_ENV, PORT, APP_BASE_URL | web | always (defaults for first two) |
 | MONGODB_URI, SESSION_SECRET | web | always (from phases 03, 04) |
+| ADMIN_NAME, ADMIN_EMAIL, ADMIN_PASSWORD | cli (`npm run create-admin`) | only when bootstrapping the initial admin account |
 | LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET | both | voice (phase 12+) |
-| AGENT_NAME | both | default `docucall-agent` (in `src/config/env.js` and `.env.example`) |
+| AGENT_NAME | both | default `VOXORA-agent` (in `src/config/env.js` and `.env.example`) |
 | INTERNAL_API_TOKEN | both | phase 12+ |
 | WEB_INTERNAL_URL | agent | phase 12+ |
 | EMBEDDING_PROVIDER (web), LLM_PROVIDER (both), STT_PROVIDER, TTS_PROVIDER (agent) | | default mock; production refuses mock |

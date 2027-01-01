@@ -15,7 +15,7 @@ test('mock STT extends @livekit/agents stt.STT and returns final transcript even
   const instance = createStt({ provider: 'mock' });
   assert.ok(instance instanceof MockSTT);
   assert.ok(instance instanceof stt.STT);
-  assert.equal(instance.label, 'docucall-mock-stt');
+  assert.equal(instance.label, 'VOXORA-mock-stt');
   instance.updateOptions({ language: 'hi-IN' });
   const result = await instance._recognize(Buffer.alloc(0));
   assert.equal(result.type, stt.SpeechEventType.FINAL_TRANSCRIPT);
@@ -26,7 +26,7 @@ test('mock TTS extends @livekit/agents tts.TTS and generates valid PCM tone fram
   const instance = createTts({ provider: 'mock' });
   assert.ok(instance instanceof MockTTS);
   assert.ok(instance instanceof tts.TTS);
-  assert.equal(instance.label, 'docucall-mock-tts');
+  assert.equal(instance.label, 'VOXORA-mock-tts');
   instance.updateOptions({ targetLanguageCode: 'mr-IN' });
   assert.equal(instance.targetLanguageCode, 'mr-IN');
 
@@ -39,7 +39,7 @@ test('mock LLM extends @livekit/agents llm.LLM', () => {
   const instance = createLlm({ provider: 'mock' });
   assert.ok(instance instanceof MockLLM);
   assert.ok(instance instanceof llm.LLM);
-  assert.equal(instance.label(), 'docucall-mock-llm');
+  assert.equal(instance.label(), 'VOXORA-mock-llm');
   assert.equal(instance.model, 'mock-llm-v1');
 });
 

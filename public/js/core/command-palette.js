@@ -180,5 +180,5 @@
     }
   });
 
-  window.DocuCallCommandPalette = { open, close };
+  window.VOXORACommandPalette = { open, close };
 })();

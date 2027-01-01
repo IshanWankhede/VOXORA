@@ -82,7 +82,7 @@ function createAuthController(options = {}) {
       }
       await auditService.recordAudit({
         action: 'auth.otp.request_existing',
-        targetType: 'Admin',
+        targetType: 'User',
         ip: req.ip,
       });
       throw new AppError(
@@ -233,7 +233,7 @@ function createAuthController(options = {}) {
     await auditService.recordAudit({
       actorId: user.id,
       action: 'auth.register',
-      targetType: 'Admin',
+      targetType: 'User',
       targetId: user.id,
       ip: req.ip,
       meta: { role: user.role, isEmailVerified: user.isEmailVerified },
@@ -290,7 +290,7 @@ function createAuthController(options = {}) {
     await auditService.recordAudit({
       actorId: req.adminId,
       action: 'auth.verify_email.resend_otp',
-      targetType: 'Admin',
+      targetType: 'User',
       targetId: String(req.adminId),
       ip: req.ip,
     });
@@ -328,7 +328,7 @@ function createAuthController(options = {}) {
     await auditService.recordAudit({
       actorId: req.adminId,
       action: 'auth.verify_email.confirmed_otp',
-      targetType: 'Admin',
+      targetType: 'User',
       targetId: String(req.adminId),
       ip: req.ip,
     });
@@ -371,7 +371,7 @@ function createAuthController(options = {}) {
       await auditService.recordAudit({
         actorId: issued.user.id,
         action: 'auth.password_reset.requested',
-        targetType: 'Admin',
+        targetType: 'User',
         targetId: issued.user.id,
         ip: req.ip,
       });
@@ -414,7 +414,7 @@ function createAuthController(options = {}) {
     await auditService.recordAudit({
       actorId: user.id,
       action: 'auth.password_reset.completed',
-      targetType: 'Admin',
+      targetType: 'User',
       targetId: user.id,
       ip: req.ip,
     });
@@ -438,7 +438,7 @@ function createAuthController(options = {}) {
     } catch (err) {
       await auditService.recordAudit({
         action: err && err.code === 'ACCOUNT_LOCKED' ? 'auth.login.locked' : 'auth.login.failed',
-        targetType: 'Admin',
+        targetType: 'User',
         ip: req.ip,
         meta: { code: err && err.code ? err.code : 'UNKNOWN' },
       });
@@ -451,7 +451,7 @@ function createAuthController(options = {}) {
     await auditService.recordAudit({
       actorId: admin.id,
       action: 'auth.login.success',
-      targetType: 'Admin',
+      targetType: 'User',
       targetId: admin.id,
       ip: req.ip,
     });
@@ -488,7 +488,7 @@ function createAuthController(options = {}) {
     await auditService.recordAudit({
       actorId: adminId,
       action: 'auth.logout',
-      targetType: 'Admin',
+      targetType: 'User',
       targetId: adminId ? String(adminId) : undefined,
       ip: req.ip,
     });
@@ -519,7 +519,7 @@ function createAuthController(options = {}) {
     await auditService.recordAudit({
       actorId: req.adminId,
       action: 'auth.profile.update',
-      targetType: 'Admin',
+      targetType: 'User',
       targetId: String(req.adminId),
       ip: req.ip,
     });
@@ -544,7 +544,7 @@ function createAuthController(options = {}) {
     await auditService.recordAudit({
       actorId: userId,
       action: 'auth.profile.update',
-      targetType: 'Admin',
+      targetType: 'User',
       targetId: String(userId),
       ip: req.ip,
     });
@@ -586,7 +586,7 @@ function createAuthController(options = {}) {
     await auditService.recordAudit({
       actorId: adminId,
       action: 'auth.password.change',
-      targetType: 'Admin',
+      targetType: 'User',
       targetId: String(adminId),
       ip: req.ip,
       meta: { revokedSessions: result.revokedSessions },
@@ -746,7 +746,7 @@ function createAuthController(options = {}) {
     await auditService.recordAudit({
       actorId: user.id,
       action: 'auth.password_reset.completed',
-      targetType: 'Admin',
+      targetType: 'User',
       targetId: user.id,
       ip: req.ip,
     });

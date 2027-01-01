@@ -1,7 +1,7 @@
-# Replace docucall.example.com with your real domain.
+# Replace VOXORA.example.com with your real domain.
 # Caddy automatically provisions and renews TLS certificates.
 
-docucall.example.com {
+VOXORA.example.com {
     encode gzip zstd
 
     # Block internal agent API from the public internet
@@ -14,7 +14,7 @@ docucall.example.com {
     }
 
     log {
-        output file /var/log/caddy/docucall-access.log
+        output file /var/log/caddy/VOXORA-access.log
         format json
     }
 }

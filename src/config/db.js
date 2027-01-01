@@ -94,6 +94,18 @@ function getDbStatus() {
   return isDbConnected() ? 'up' : 'down';
 }
 
+async function checkDbHealth() {
+  if (!isDbConnected() || !mongoose.connection.db) {
+    return { status: 'down', database: null };
+  }
+
+  await mongoose.connection.db.admin().ping();
+  return {
+    status: 'up',
+    database: mongoose.connection.db.databaseName,
+  };
+}
+
 async function syncModelIndexes() {
   const modelNames = mongoose.modelNames();
   const synced = [];
@@ -112,6 +124,7 @@ module.exports = {
   disconnectDb,
   isDbConnected,
   getDbStatus,
+  checkDbHealth,
   syncModelIndexes,
   SERVER_SELECTION_TIMEOUT_MS,
 };

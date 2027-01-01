@@ -29,7 +29,7 @@ class MockLLM extends llm.LLM {
   }
 
   label() {
-    return 'docucall-mock-llm';
+    return 'VOXORA-mock-llm';
   }
 
   get model() {

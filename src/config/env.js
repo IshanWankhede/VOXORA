@@ -27,6 +27,18 @@ const envSchema = z
       (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
       z.string().min(16).optional()
     ),
+    ADMIN_NAME: z.preprocess(
+      (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+      z.string().min(1).max(80).optional()
+    ),
+    ADMIN_EMAIL: z.preprocess(
+      (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+      z.string().trim().pipe(z.email().max(254)).optional()
+    ),
+    ADMIN_PASSWORD: z.preprocess(
+      (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+      z.string().min(12).max(200).optional()
+    ),
     STORAGE_PROVIDER: z.enum(['local', 'cloudinary']).default('local'),
     STORAGE_DIR: z.string().min(1).default('./storage'),
     CLOUDINARY_CLOUD_NAME: z.preprocess(
@@ -74,7 +86,7 @@ const envSchema = z
       (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
       z.string().min(1).optional()
     ),
-    AGENT_NAME: z.string().min(1).default('docucall-agent'),
+    AGENT_NAME: z.string().min(1).default('VOXORA-agent'),
     INTERNAL_API_TOKEN: z.preprocess(
       (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
       z.string().min(32).optional()
@@ -272,6 +284,9 @@ function loadConfig(sourceEnv = process.env) {
     LOG_LEVEL: resolvedLogLevel,
     MONGODB_URI: parsed.MONGODB_URI,
     SESSION_SECRET: parsed.SESSION_SECRET,
+    ADMIN_NAME: parsed.ADMIN_NAME,
+    ADMIN_EMAIL: parsed.ADMIN_EMAIL,
+    ADMIN_PASSWORD: parsed.ADMIN_PASSWORD,
     STORAGE_PROVIDER: parsed.STORAGE_PROVIDER,
     STORAGE_DIR: parsed.STORAGE_DIR,
     CLOUDINARY_CLOUD_NAME: parsed.CLOUDINARY_CLOUD_NAME,

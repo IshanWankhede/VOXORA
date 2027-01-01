@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const request = require('supertest');
 const { createApp } = require('../../src/app');
-const Admin = require('../../src/models/Admin');
+const User = require('../../src/models/User');
 const EmailOtp = require('../../src/models/EmailOtp');
 const authService = require('../../src/services/authService');
 const otpService = require('../../src/services/otpService');
@@ -404,7 +404,7 @@ test('password-reset OTP workflow: anti-enumeration, purpose isolation, strength
 
   // Confirm maskEmail & unverified account login restriction
   assert.equal(otpService.maskEmail('johnfrans@gmail.com'), 'jo*******@gmail.com');
-  await Admin.updateOne({ _id: user.id }, { $set: { isEmailVerified: false } });
+  await User.updateOne({ _id: user.id }, { $set: { isEmailVerified: false } });
   const unverifiedLogin = await anonAgent
     .post('/api/v1/auth/login')
     .set('X-CSRF-Token', newLogin.body.data.csrfToken)

@@ -128,7 +128,7 @@
     };
   }
 
-  window.DocuCallAudioAnalyzer = {
+  window.VOXORAAudioAnalyzer = {
     createAudioTrackAnalyzer,
   };
 })();

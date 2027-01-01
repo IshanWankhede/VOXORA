@@ -1,7 +1,7 @@
 'use strict';
 
 (function initTheme() {
-  const STORAGE_KEY = 'docucall-theme';
+  const STORAGE_KEY = 'VOXORA-theme';
 
   function getPreferredTheme() {
     try {
@@ -46,5 +46,5 @@
     });
   });
 
-  window.DocuCallTheme = { applyTheme, getPreferredTheme };
+  window.VOXORATheme = { applyTheme, getPreferredTheme };
 })();

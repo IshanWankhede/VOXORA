@@ -598,10 +598,10 @@ body[data-voice-live='true'] .page-content {
   border-radius: var(--radius-full);
   border: 2px solid var(--color-border);
   border-top-color: var(--color-text);
-  animation: docucall-spin 0.85s linear infinite;
+  animation: VOXORA-spin 0.85s linear infinite;
 }
 
-@keyframes docucall-spin {
+@keyframes VOXORA-spin {
   to {
     transform: rotate(360deg);
   }

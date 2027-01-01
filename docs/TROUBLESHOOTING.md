@@ -10,7 +10,7 @@ Common issues when setting up or running VOXORA locally or in production.
 
 ### `Missing required agent environment variables`
 - **Cause:** `agent/index.js` requires `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, and `INTERNAL_API_TOKEN` (min 32 chars).
-- **Fix:** Ensure all four are set in `.env` (or `/etc/docucall/agent.env` in production).
+- **Fix:** Ensure all four are set in `.env` (or `/etc/VOXORA/agent.env` in production).
 
 ## 2. MongoDB & Vector Search
 
@@ -40,7 +40,7 @@ Common issues when setting up or running VOXORA locally or in production.
 - **Cause:** The LiveKit agent worker (`npm run dev:agent` / `npm run start:agent`) is offline, or `AGENT_NAME` mismatches between web and agent, or `WEB_INTERNAL_URL` / `INTERNAL_API_TOKEN` is misconfigured.
 - **Fix:**
   1. Confirm LiveKit server is running (`livekit-server --dev` locally or LiveKit Cloud).
-  2. Confirm `npm run dev:agent` is running and connected with the same `AGENT_NAME` (default `docucall-agent`).
+  2. Confirm `npm run dev:agent` is running and connected with the same `AGENT_NAME` (default `VOXORA-agent`).
   3. Verify `WEB_INTERNAL_URL` points to the reachable Express web server (e.g. `http://localhost:3000`) and `INTERNAL_API_TOKEN` matches on both processes.
 
 ### Microphone permission denied or unavailable

@@ -15,7 +15,7 @@ test('mintUserToken encodes exact room grants, TTL, and dispatch metadata {sessi
     url: 'wss://livekit.example.com',
     apiKey: 'APIKEYTEST123456',
     apiSecret: 'APISECRETTEST123456789012345678901234567890',
-    agentName: 'docucall-agent',
+    agentName: 'VOXORA-agent',
   });
 
   const sessionId = '11111111-2222-3333-4444-555555555555';
@@ -44,7 +44,7 @@ test('mintUserToken encodes exact room grants, TTL, and dispatch metadata {sessi
   assert.ok(payload.roomConfig);
   assert.ok(Array.isArray(payload.roomConfig.agents));
   assert.equal(payload.roomConfig.agents.length, 1);
-  assert.equal(payload.roomConfig.agents[0].agentName, 'docucall-agent');
+  assert.equal(payload.roomConfig.agents[0].agentName, 'VOXORA-agent');
   assert.deepEqual(JSON.parse(payload.roomConfig.agents[0].metadata), { sessionId });
 });
 
@@ -55,7 +55,7 @@ test('ensureAgentDispatched only dispatches when no agent participant is in the 
     url: 'wss://livekit.example.com',
     apiKey: 'APIKEYTEST123456',
     apiSecret: 'APISECRETTEST123456789012345678901234567890',
-    agentName: 'docucall-agent',
+    agentName: 'VOXORA-agent',
     roomClient: {
       async listParticipants() {
         return participants;

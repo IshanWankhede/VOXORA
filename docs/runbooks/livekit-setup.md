@@ -6,7 +6,7 @@ Add these to your local `.env` (never commit `.env`):
 LIVEKIT_URL=ws://127.0.0.1:7880
 LIVEKIT_API_KEY=devkey
 LIVEKIT_API_SECRET=secret
-AGENT_NAME=docucall-agent
+AGENT_NAME=VOXORA-agent
 INTERNAL_API_TOKEN=<random-32+-byte-hex-token>
 WEB_INTERNAL_URL=http://127.0.0.1:3000
 STT_PROVIDER=mock
@@ -33,7 +33,7 @@ In a separate terminal:
 ```bash
 npm run dev:agent
 ```
-The worker connects to `LIVEKIT_URL`, registers under `AGENT_NAME` (`docucall-agent`), and waits for explicit dispatch.
+The worker connects to `LIVEKIT_URL`, registers under `AGENT_NAME` (`VOXORA-agent`), and waits for explicit dispatch.
 
 ## 4. Manual Explicit Dispatch Test (CLI)
 Using the LiveKit CLI (`lk`):
@@ -42,7 +42,7 @@ lk dispatch create \
   --url "$LIVEKIT_URL" \
   --api-key "$LIVEKIT_API_KEY" \
   --api-secret "$LIVEKIT_API_SECRET" \
-  --agent-name docucall-agent \
+  --agent-name VOXORA-agent \
   --room test-room-01 \
   --metadata '{"sessionId":"manual-test"}'
 ```

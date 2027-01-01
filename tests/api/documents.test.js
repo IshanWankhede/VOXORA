@@ -44,7 +44,7 @@ async function listStorageFiles(dir) {
 
 test('document upload, validation, deduplication, zip-bomb, cross-user 404, and deletion', async (t) => {
   await startTestDb();
-  const storageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'docucall-docs-'));
+  const storageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'VOXORA-docs-'));
 
   t.after(async () => {
     await stopTestDb();

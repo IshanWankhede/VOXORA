@@ -4,7 +4,7 @@
   document.addEventListener('DOMContentLoaded', () => {
     if (
       typeof window.Lenis !== 'function' ||
-      window.__docucallLenis ||
+      window.__VOXORALenis ||
       document.body.getAttribute('data-page-view') === 'overview'
     ) {
       return;
@@ -28,7 +28,7 @@
       touchMultiplier: 1.2,
     });
 
-    window.__docucallLenis = lenis;
+    window.__VOXORALenis = lenis;
 
     // Single shared loop synced with GSAP ticker + ScrollTrigger
     if (window.gsap) {
@@ -73,7 +73,7 @@
 
     window.addEventListener('pagehide', () => {
       lenis.destroy();
-      window.__docucallLenis = null;
+      window.__VOXORALenis = null;
     }, { once: true });
   });
 })();

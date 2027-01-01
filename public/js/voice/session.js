@@ -2,7 +2,7 @@
 
 (function initVoiceSession() {
   const root = document.querySelector('[data-page="voice-assistant"]');
-  if (!root || !window.DocuCallVoiceUI || !window.DocuCallVoiceMedia) {
+  if (!root || !window.VOXORAVoiceUI || !window.VOXORAVoiceMedia) {
     return;
   }
 
@@ -24,16 +24,16 @@
     console.debug(`[VOXORA Audio] ${label}`, data);
   }
 
-  const ui = window.DocuCallVoiceUI.createVoiceUI();
-  const media = window.DocuCallVoiceMedia;
-  const stateManager = window.DocuCallCharacterStateManager
-    ? window.DocuCallCharacterStateManager.createCharacterStateManager('idle')
+  const ui = window.VOXORAVoiceUI.createVoiceUI();
+  const media = window.VOXORAVoiceMedia;
+  const stateManager = window.VOXORACharacterStateManager
+    ? window.VOXORACharacterStateManager.createCharacterStateManager('idle')
     : null;
-  const aiAnalyzer = window.DocuCallAudioAnalyzer
-    ? window.DocuCallAudioAnalyzer.createAudioTrackAnalyzer({ fftSize: 128, smoothingTimeConstant: 0.68 })
+  const aiAnalyzer = window.VOXORAAudioAnalyzer
+    ? window.VOXORAAudioAnalyzer.createAudioTrackAnalyzer({ fftSize: 128, smoothingTimeConstant: 0.68 })
     : null;
-  const micAnalyzer = window.DocuCallAudioAnalyzer
-    ? window.DocuCallAudioAnalyzer.createAudioTrackAnalyzer({ fftSize: 128, smoothingTimeConstant: 0.72 })
+  const micAnalyzer = window.VOXORAAudioAnalyzer
+    ? window.VOXORAAudioAnalyzer.createAudioTrackAnalyzer({ fftSize: 128, smoothingTimeConstant: 0.72 })
     : null;
 
   let currentSessionId = root.getAttribute('data-open-session-id') || '';
@@ -154,10 +154,10 @@
   }
 
   function mountPreviewCharacter() {
-    if (!ui.previewContainer || !window.DocuCallCharacter || previewCharacter) {
+    if (!ui.previewContainer || !window.VOXORACharacter || previewCharacter) {
       return;
     }
-    previewCharacter = window.DocuCallCharacter.createScarfCharacterController({
+    previewCharacter = window.VOXORACharacter.createScarfCharacterController({
       container: ui.previewContainer,
       stateManager,
       framing: 'preview',
@@ -168,7 +168,7 @@
   }
 
   function mountLiveCharacter() {
-    if (!ui.characterContainer || !window.DocuCallCharacter) {
+    if (!ui.characterContainer || !window.VOXORACharacter) {
       return;
     }
     if (previewCharacter) {
@@ -179,7 +179,7 @@
       liveCharacter.resize();
       return;
     }
-    liveCharacter = window.DocuCallCharacter.createScarfCharacterController({
+    liveCharacter = window.VOXORACharacter.createScarfCharacterController({
       container: ui.characterContainer,
       stateManager,
       onStateFrame: onCharacterFrame,
@@ -197,10 +197,10 @@
     }
   }
 
-  if (window.DocuCallCharacter) {
+  if (window.VOXORACharacter) {
     mountPreviewCharacter();
   } else {
-    window.addEventListener('docucall:character-ready', mountPreviewCharacter, { once: true });
+    window.addEventListener('VOXORA:character-ready', mountPreviewCharacter, { once: true });
   }
 
   function clearTimers() {
@@ -509,8 +509,8 @@
 
     if (typeof activeRoom.registerTextStreamHandler === 'function') {
       activeRoom.registerTextStreamHandler('lk.transcription', async (reader, participantInfo) => {
-        if (window.DocuCallVoiceTranscript) {
-          await window.DocuCallVoiceTranscript.handleStream(reader, participantInfo);
+        if (window.VOXORAVoiceTranscript) {
+          await window.VOXORAVoiceTranscript.handleStream(reader, participantInfo);
         }
       });
     }
@@ -581,8 +581,8 @@
     }
 
     ui.renderDocChips(docNames);
-    if (window.DocuCallVoiceTranscript) {
-      window.DocuCallVoiceTranscript.clear();
+    if (window.VOXORAVoiceTranscript) {
+      window.VOXORAVoiceTranscript.clear();
     }
     ui.showLive(true);
     document.body.setAttribute('data-voice-live', 'true');

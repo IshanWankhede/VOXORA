@@ -40,7 +40,7 @@ test('transcripts: duplicate batches, interrupted turns, cross-user 404, delete 
     url: 'wss://livekit.example.com',
     apiKey: 'APIKEYTEST123456',
     apiSecret: 'APISECRETTEST123456789012345678901234567890',
-    agentName: 'docucall-agent',
+    agentName: 'VOXORA-agent',
     roomClient: { async deleteRoom() {} },
   });
   const sessionService = createVoiceSessionService({ livekit });

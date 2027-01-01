@@ -28,7 +28,7 @@ Reference docs: DEPLOYMENT, ENVIRONMENT, SECURITY.
 - graceful drain
 
 ## Files to create
-- deploy/{docucall-web.service,docucall-agent.service,Caddyfile}
+- deploy/{VOXORA-web.service,VOXORA-agent.service,Caddyfile}
 - scripts/{backup,restore}.sh
 - docs/runbooks/operations.md
 

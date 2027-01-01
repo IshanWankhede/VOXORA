@@ -177,5 +177,5 @@
     };
   }
 
-  window.DocuCallVoiceUI = { createVoiceUI, formatTime };
+  window.VOXORAVoiceUI = { createVoiceUI, formatTime };
 })();

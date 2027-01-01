@@ -19,8 +19,8 @@
     // 1. Masked editorial line reveal (hero & primary headings)
     const lineGroups = document.querySelectorAll('[data-reveal="lines"]');
     lineGroups.forEach((group) => {
-      const lines = window.DocuCallSplitText
-        ? window.DocuCallSplitText.splitLines(group)
+      const lines = window.VOXORASplitText
+        ? window.VOXORASplitText.splitLines(group)
         : Array.from(group.querySelectorAll('.editorial-line-inner'));
       if (lines.length === 0) {
         return;
@@ -38,10 +38,10 @@
     // 2. Word-by-word masked reveal for selected headings (never body paragraphs)
     const wordTargets = document.querySelectorAll('[data-reveal="words"]');
     wordTargets.forEach((el) => {
-      if (!window.DocuCallSplitText) {
+      if (!window.VOXORASplitText) {
         return;
       }
-      const words = window.DocuCallSplitText.splitWords(el);
+      const words = window.VOXORASplitText.splitWords(el);
       if (words.length === 0) {
         return;
       }

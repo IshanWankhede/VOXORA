@@ -88,5 +88,5 @@
     }
   }
 
-  window.DocuCallVoiceTranscript = { handleStream, renderSegment, clear };
+  window.VOXORAVoiceTranscript = { handleStream, renderSegment, clear };
 })();

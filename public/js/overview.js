@@ -17,16 +17,16 @@
     if (!modelContainer || character) {
       return;
     }
-    if (!window.DocuCallCharacter || !window.DocuCallCharacter.createScarfCharacterController) {
+    if (!window.VOXORACharacter || !window.VOXORACharacter.createScarfCharacterController) {
       modelContainer.setAttribute('data-fallback', 'true');
       return;
     }
-    const stateManager = window.DocuCallCharacterStateManager
-      ? window.DocuCallCharacterStateManager.createCharacterStateManager('idle')
+    const stateManager = window.VOXORACharacterStateManager
+      ? window.VOXORACharacterStateManager.createCharacterStateManager('idle')
       : null;
 
     try {
-      character = window.DocuCallCharacter.createScarfCharacterController({
+      character = window.VOXORACharacter.createScarfCharacterController({
         container: modelContainer,
         stateManager,
         framing: 'hero',
@@ -43,10 +43,10 @@
     }
   }
 
-  if (window.DocuCallCharacter) {
+  if (window.VOXORACharacter) {
     mountCharacter();
   } else {
-    window.addEventListener('docucall:character-ready', mountCharacter, { once: true });
+    window.addEventListener('VOXORA:character-ready', mountCharacter, { once: true });
     window.setTimeout(() => {
       if (!character && modelContainer && !modelContainer.querySelector('canvas')) {
         modelContainer.setAttribute('data-fallback', 'true');

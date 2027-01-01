@@ -3,7 +3,7 @@
 const crypto = require('node:crypto');
 const argon2 = require('argon2');
 const mongoose = require('mongoose');
-const Admin = require('../models/Admin');
+const User = require('../models/User');
 const AppError = require('../utils/AppError');
 
 const MIN_PASSWORD_LENGTH = 12;
@@ -81,7 +81,7 @@ async function createAdmin({ email, name, password }) {
   const passwordHash = await hashPassword(password);
 
   try {
-    const admin = await Admin.create({
+    const admin = await User.create({
       email: normalizedEmail,
       name: normalizedName,
       passwordHash,
@@ -97,6 +97,44 @@ async function createAdmin({ email, name, password }) {
     }
     throw err;
   }
+}
+
+/**
+ * Idempotently bootstrap the initial admin account if no admin exists yet.
+ */
+async function bootstrapAdmin({ email, name, password }) {
+  const existing = await User.findOne({ role: 'admin' })
+    .select('_id email name role isEmailVerified createdAt')
+    .lean();
+
+  if (existing) {
+    return {
+      created: false,
+      reason: 'ADMIN_EXISTS',
+      admin: toSafeAdmin(existing),
+    };
+  }
+
+  const normalizedEmail = String(email || '').trim().toLowerCase();
+  const normalizedName = String(name || '').trim();
+
+  if (!normalizedName || normalizedName.length > 80) {
+    throw new AppError('VALIDATION_ERROR', 400, 'Name must be between 1 and 80 characters');
+  }
+  if (!normalizedEmail || normalizedEmail.length > 254 || !EMAIL_RE.test(normalizedEmail)) {
+    throw new AppError('VALIDATION_ERROR', 400, 'A valid email address is required');
+  }
+
+  const admin = await createAdmin({
+    email: normalizedEmail,
+    name: normalizedName,
+    password,
+  });
+
+  return {
+    created: true,
+    admin,
+  };
 }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -135,7 +173,7 @@ async function registerUser({
   const passwordHash = await hashPassword(password);
 
   try {
-    const user = await Admin.create({
+    const user = await User.create({
       email: normalizedEmail,
       name: normalizedName,
       passwordHash,
@@ -159,13 +197,13 @@ async function emailExists(email) {
   if (!normalizedEmail) {
     return false;
   }
-  const existing = await Admin.findOne({ email: normalizedEmail }).select('_id');
+  const existing = await User.findOne({ email: normalizedEmail }).select('_id');
   return Boolean(existing);
 }
 
 async function markEmailVerifiedByEmail(email) {
   const normalizedEmail = String(email || '').trim().toLowerCase();
-  const user = await Admin.findOneAndUpdate(
+  const user = await User.findOneAndUpdate(
     { email: normalizedEmail, active: true },
     {
       $set: { isEmailVerified: true, emailVerifiedAt: new Date() },
@@ -185,7 +223,7 @@ async function updateProfile({ userId, name }) {
     throw new AppError('VALIDATION_ERROR', 400, 'Full name must be between 1 and 80 characters');
   }
 
-  const user = await Admin.findOneAndUpdate(
+  const user = await User.findOneAndUpdate(
     { _id: userId, active: true },
     { $set: { name: normalizedName } },
     { returnDocument: 'after', runValidators: true }
@@ -198,7 +236,7 @@ async function updateProfile({ userId, name }) {
 
 async function authenticate({ email, password }) {
   const normalizedEmail = String(email || '').trim().toLowerCase();
-  const admin = await Admin.findOne({ email: normalizedEmail }).select('+passwordHash');
+  const admin = await User.findOne({ email: normalizedEmail }).select('+passwordHash');
 
   if (!admin || !admin.active) {
     const dummyHash = await getDummyHash();
@@ -254,7 +292,7 @@ async function getAdminById(adminId) {
   if (!adminId || !mongoose.isValidObjectId(adminId)) {
     throw new AppError('UNAUTHENTICATED', 401, 'Authentication required');
   }
-  const admin = await Admin.findOne({ _id: adminId, active: true });
+  const admin = await User.findOne({ _id: adminId, active: true });
   if (!admin) {
     throw new AppError('UNAUTHENTICATED', 401, 'Authentication required');
   }
@@ -282,7 +320,7 @@ async function changePassword({ adminId, currentPassword, newPassword, currentSe
     );
   }
 
-  const admin = await Admin.findOne({ _id: adminId, active: true }).select('+passwordHash');
+  const admin = await User.findOne({ _id: adminId, active: true }).select('+passwordHash');
   if (!admin) {
     throw new AppError('UNAUTHENTICATED', 401, 'Authentication required');
   }
@@ -310,7 +348,7 @@ async function issueEmailVerification(userId, ttlMs = EMAIL_VERIFY_TTL_MS) {
   if (!userId || !mongoose.isValidObjectId(userId)) {
     throw new AppError('UNAUTHENTICATED', 401, 'Authentication required');
   }
-  const user = await Admin.findOne({ _id: userId, active: true });
+  const user = await User.findOne({ _id: userId, active: true });
   if (!user) {
     throw new AppError('UNAUTHENTICATED', 401, 'Authentication required');
   }
@@ -335,7 +373,7 @@ async function verifyEmailByToken(rawToken) {
   }
   const tokenHash = hashToken(rawToken.trim());
   const now = new Date();
-  const user = await Admin.findOneAndUpdate(
+  const user = await User.findOneAndUpdate(
     {
       emailVerificationTokenHash: tokenHash,
       emailVerificationExpires: mongoose.trusted({ $gt: now }),
@@ -358,7 +396,7 @@ async function requestPasswordReset(email, ttlMs = PASSWORD_RESET_TTL_MS) {
   if (!normalizedEmail || !EMAIL_RE.test(normalizedEmail)) {
     return { found: false };
   }
-  const user = await Admin.findOne({ email: normalizedEmail, active: true });
+  const user = await User.findOne({ email: normalizedEmail, active: true });
   if (!user) {
     return { found: false };
   }
@@ -393,7 +431,7 @@ async function resetPasswordWithToken({ rawToken, newPassword, confirmPassword }
   const passwordHash = await hashPassword(newPassword);
   const now = new Date();
 
-  const user = await Admin.findOneAndUpdate(
+  const user = await User.findOneAndUpdate(
     {
       passwordResetTokenHash: tokenHash,
       passwordResetExpires: mongoose.trusted({ $gt: now }),
@@ -431,7 +469,7 @@ async function resetPasswordByEmail({ email, newPassword, confirmPassword }) {
   }
 
   const passwordHash = await hashPassword(newPassword);
-  const user = await Admin.findOneAndUpdate(
+  const user = await User.findOneAndUpdate(
     { email: normalizedEmail, active: true },
     {
       $set: { passwordHash, failedLogins: 0 },
@@ -457,6 +495,7 @@ module.exports = {
   verifyPassword,
   hashToken,
   createAdmin,
+  bootstrapAdmin,
   registerUser,
   emailExists,
   markEmailVerifiedByEmail,

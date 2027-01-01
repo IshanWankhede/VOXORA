@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# DocuCall AI restore script: restores MongoDB dump + private storage archive.
+# VOXORA restore script: restores MongoDB dump + private storage archive.
 # Usage: MONGODB_URI="..." ./scripts/restore.sh <backup-dir> [storage-parent-dir]
 
 if [ "$#" -lt 1 ]; then

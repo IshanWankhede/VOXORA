@@ -7,7 +7,7 @@ const { createSarvamStt } = require('./sarvamStt');
 class MockSTT extends stt.STT {
   constructor() {
     super({ streaming: false, interimResults: false });
-    this.label = 'docucall-mock-stt';
+    this.label = 'VOXORA-mock-stt';
     this._model = 'mock-stt-v1';
     this.language = 'en-IN';
   }

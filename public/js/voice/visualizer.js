@@ -105,5 +105,5 @@
     };
   }
 
-  global.DocuCallVoiceVisualizer = { createVisualizer };
+  global.VOXORAVoiceVisualizer = { createVisualizer };
 })(window);

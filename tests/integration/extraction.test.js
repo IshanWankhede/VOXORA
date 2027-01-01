@@ -37,7 +37,7 @@ async function seedDocument({ userId, storage, name, mimeType, content }) {
 
 test('extraction worker handles good, empty, low text, Devanagari, DOCX, corrupt, encrypted, crash recovery, and reprocess', async (t) => {
   await startTestDb();
-  const storageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'docucall-extract-'));
+  const storageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'VOXORA-extract-'));
   const storage = createLocalStorage({ storageDir });
 
   t.after(async () => {
@@ -130,7 +130,7 @@ test('extraction worker handles good, empty, low text, Devanagari, DOCX, corrupt
   assert.equal(corruptAfter.error.code, 'CORRUPT_FILE');
 
   // 6. Valid DOCX -> extracted via mammoth in worker thread
-  const docxBody = 'DocuCall AI DOCX extraction test content. '.repeat(8);
+  const docxBody = 'VOXORA DOCX extraction test content. '.repeat(8);
   const docxBuf = buildSingleEntryZip(
     'word/document.xml',
     Buffer.from(

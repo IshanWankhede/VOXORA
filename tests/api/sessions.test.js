@@ -67,7 +67,7 @@ test('sessions API: create, parallel create, cross-user 404, doc-in-use, token, 
     url: 'wss://livekit.example.com',
     apiKey: 'APIKEYTEST123456',
     apiSecret: 'APISECRETTEST123456789012345678901234567890',
-    agentName: 'docucall-agent',
+    agentName: 'VOXORA-agent',
     roomClient: fakeRoomClient,
     dispatchClient: fakeDispatchClient,
     webhookReceiver: fakeWebhookReceiver,
@@ -206,7 +206,7 @@ test('sessions API: create, parallel create, cross-user 404, doc-in-use, token, 
   assert.ok(tokenRes.body.data.token);
   assert.equal(dispatchedAgents.length, 1);
   assert.equal(dispatchedAgents[0].roomName, stored.roomName);
-  assert.equal(dispatchedAgents[0].agentName, 'docucall-agent');
+  assert.equal(dispatchedAgents[0].agentName, 'VOXORA-agent');
   assert.deepEqual(JSON.parse(dispatchedAgents[0].options.metadata), { sessionId });
 
   // 8. Internal agent contract: context, agent-joined, activate, events

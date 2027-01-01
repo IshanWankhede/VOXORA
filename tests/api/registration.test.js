@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const request = require('supertest');
 const { createApp } = require('../../src/app');
 const { createEmailService } = require('../../src/services/emailService');
-const Admin = require('../../src/models/Admin');
+const User = require('../../src/models/User');
 const Document = require('../../src/models/Document');
 const DocumentChunk = require('../../src/models/DocumentChunk');
 const VoiceSession = require('../../src/models/VoiceSession');
@@ -85,7 +85,8 @@ test('registration, validation, concurrent duplicate prevention, profile update,
   assert.equal(regRes.body.data.user.role, 'user');
   assert.equal(regRes.body.data.user.passwordHash, undefined);
 
-  const aliceDb = await Admin.findOne({ email: 'alice@example.com' }).select('+passwordHash');
+  assert.equal(User.collection.name, 'users');
+  const aliceDb = await User.findOne({ email: 'alice@example.com' }).select('+passwordHash');
   assert.ok(aliceDb);
   assert.equal(aliceDb.role, 'user');
   assert.ok(aliceDb.passwordHash.startsWith('$argon2id$'));
@@ -156,7 +157,7 @@ test('registration, validation, concurrent duplicate prevention, profile update,
   assert.equal(unsafeNextLogin.body.data.redirectTo, '/');
 
   // 7. Multi-user data isolation: Alice's documents, sessions, and RAG retrieval are inaccessible to Bob
-  const bobDb = await Admin.findOne({ email: 'bob@example.com' });
+  const bobDb = await User.findOne({ email: 'bob@example.com' });
   const embedder = createEmbedder({ provider: 'mock' });
   const vectorStore = createVectorStore({ store: 'memory' });
   const retrieval = createRetrievalService({ embedder, vectorStore, minScore: 0 });

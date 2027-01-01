@@ -7,7 +7,7 @@ const { createMockEmbedder } = require('../../src/adapters/embedding/mock');
 const { createGeminiEmbedder } = require('../../src/adapters/embedding/gemini');
 
 test('chunkText respects target size, overlap, and hard maximum', () => {
-  const sentence = 'DocuCall AI answers questions using uploaded documents with citations. ';
+  const sentence = 'VOXORA answers questions using uploaded documents with citations. ';
   const longText = sentence.repeat(70); // ~4900 chars
   const chunks = chunkText(longText, { targetChars: 1600, overlapChars: 200 });
 

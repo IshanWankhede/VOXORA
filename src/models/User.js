@@ -2,7 +2,7 @@
 
 const { Schema, model } = require('mongoose');
 
-const adminSchema = new Schema(
+const userSchema = new Schema(
   {
     email: {
       type: String,
@@ -69,11 +69,12 @@ const adminSchema = new Schema(
     },
   },
   {
+    collection: 'users',
     timestamps: true,
     strict: 'throw',
   }
 );
 
-const Admin = model('Admin', adminSchema);
+const User = model('User', userSchema);
 
-module.exports = Admin;
+module.exports = User;

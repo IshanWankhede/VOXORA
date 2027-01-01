@@ -15,7 +15,7 @@ function startAgentWorker() {
       ttsProvider: env.TTS_PROVIDER,
       llmProvider: env.LLM_PROVIDER,
     },
-    'Starting DocuCall AI LiveKit agent worker'
+    'Starting VOXORA LiveKit agent worker'
   );
 
   cli.runApp(

@@ -35,8 +35,8 @@
     openButton.setAttribute('aria-expanded', 'true');
     sidebar.setAttribute('aria-hidden', 'false');
     closeButton.focus();
-    if (window.DocuCallUI) {
-      window.DocuCallUI.announce('Navigation menu opened');
+    if (window.VOXORAUI) {
+      window.VOXORAUI.announce('Navigation menu opened');
     }
   }
 
@@ -53,8 +53,8 @@
     } else if (restoreFocus) {
       openButton.focus();
     }
-    if (window.DocuCallUI) {
-      window.DocuCallUI.announce('Navigation menu closed');
+    if (window.VOXORAUI) {
+      window.VOXORAUI.announce('Navigation menu closed');
     }
   }
 

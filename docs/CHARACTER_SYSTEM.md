@@ -6,9 +6,9 @@ VOXORA's voice session features an interactive, audio-reactive 3D character rend
 
 | File | Role |
 |---|---|
-| `public/js/three/character-data.js` | Character asset definitions (WebP image + depth map data) exposed on `window.DocuCallCharacterData` |
+| `public/js/three/character-data.js` | Character asset definitions (WebP image + depth map data) exposed on `window.VOXORACharacterData` |
 | `public/js/three/character-controller.js` | ES module creating the `THREE.Scene`, `PerspectiveCamera`, `WebGLRenderer`, depth-displacement GLSL shader, neck pivot, eye blink shader, pointer tracking, click reactions, and audio-driven animation loop |
-| `public/js/three/character-bridge.js` | ES module bridging `createScarfCharacterController` to `window.DocuCallCharacter` and dispatching `docucall:character-ready` |
+| `public/js/three/character-bridge.js` | ES module bridging `createScarfCharacterController` to `window.VOXORACharacter` and dispatching `VOXORA:character-ready` |
 | `public/js/three/character-state-manager.js` | Maps voice session states (`idle`, `connecting`, `listening`, `thinking`, `speaking`, `muted`, `error`) to character posture/expression targets |
 | `public/js/three/character-audio-analyzer.js` | Extracts real-time RMS audio levels from live microphone and remote agent LiveKit tracks |
 

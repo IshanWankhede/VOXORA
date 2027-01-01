@@ -61,7 +61,7 @@
     return [inner];
   }
 
-  window.DocuCallSplitText = {
+  window.VOXORASplitText = {
     splitWords,
     splitLines,
   };

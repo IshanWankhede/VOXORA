@@ -21,8 +21,8 @@
 Containers are optional. Self-hosted LiveKit is optional and needs the ports and TURN described in LIVEKIT.md.
 
 Production assets included in this repository:
-- [deploy/docucall-web.service](../deploy/docucall-web.service)
-- [deploy/docucall-agent.service](../deploy/docucall-agent.service)
+- [deploy/VOXORA-web.service](../deploy/VOXORA-web.service)
+- [deploy/VOXORA-agent.service](../deploy/VOXORA-agent.service)
 - [deploy/Caddyfile](../deploy/Caddyfile)
 - [scripts/backup.sh](../scripts/backup.sh) and [scripts/restore.sh](../scripts/restore.sh)
 - [docs/runbooks/operations.md](runbooks/operations.md)

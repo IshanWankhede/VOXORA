@@ -29,7 +29,7 @@ async function startServer() {
     server.once('error', reject);
     server.listen(env.PORT, () => {
       server.removeListener('error', reject);
-      logger.info({ port: env.PORT }, 'DocuCall AI web server listening');
+      logger.info({ port: env.PORT }, 'VOXORA web server listening');
       resolve();
     });
   });
@@ -93,7 +93,7 @@ if (require.main === module) {
   startServer().catch((err) => {
     logger.fatal(
       { err: { name: err && err.name ? err.name : 'Error', message: err && err.message ? err.message : 'Startup error' } },
-      'Failed to start DocuCall AI web server'
+      'Failed to start VOXORA web server'
     );
     process.exit(1);
   });

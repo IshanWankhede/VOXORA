@@ -82,7 +82,7 @@
     };
   }
 
-  window.DocuCallCharacterStateManager = {
+  window.VOXORACharacterStateManager = {
     STATES,
     STATE_LABELS,
     createCharacterStateManager,

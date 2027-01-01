@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# DocuCall AI backup script: MongoDB dump + private storage archive.
+# VOXORA backup script: MongoDB dump + private storage archive.
 # Required env: MONGODB_URI
 # Optional env: STORAGE_DIR (default ./storage), BACKUP_DIR (default ./backups)
 

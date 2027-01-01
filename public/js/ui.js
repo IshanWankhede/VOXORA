@@ -1,6 +1,6 @@
 'use strict';
 
-(function initDocuCallUI(global) {
+(function initVOXORAUI(global) {
   function announce(message) {
     const region = document.getElementById('live-announcer');
     if (!region) {
@@ -19,7 +19,7 @@
     el.hidden = Boolean(hidden);
   }
 
-  global.DocuCallUI = {
+  global.VOXORAUI = {
     announce,
     setHidden,
   };

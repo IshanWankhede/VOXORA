@@ -62,7 +62,7 @@ test('internal session search: strict schema, no leakage, Hindi/Marathi queries,
     url: 'wss://livekit.example.com',
     apiKey: 'APIKEYTEST123456',
     apiSecret: 'APISECRETTEST123456789012345678901234567890',
-    agentName: 'docucall-agent',
+    agentName: 'VOXORA-agent',
     roomClient: { async deleteRoom() {} },
   });
 

@@ -21,9 +21,9 @@ const SYSTEM_MESSAGES = Object.freeze({
     'mr-IN': 'बऱ्याच वेळापासून प्रतिसाद मिळाला नाही, म्हणून मी सत्र बंद करत आहे. नमस्कार.',
   }),
   goodbye: Object.freeze({
-    'en-IN': 'Thank you for using DocuCall AI. Goodbye.',
-    'hi-IN': 'DocuCall AI का उपयोग करने के लिए धन्यवाद। नमस्ते।',
-    'mr-IN': 'DocuCall AI वापरल्याबद्दल धन्यवाद. नमस्कार.',
+    'en-IN': 'Thank you for using VOXORA. Goodbye.',
+    'hi-IN': 'VOXORA का उपयोग करने के लिए धन्यवाद। नमस्ते।',
+    'mr-IN': 'VOXORA वापरल्याबद्दल धन्यवाद. नमस्कार.',
   }),
   unclear: Object.freeze({
     'en-IN': 'Sorry, I did not catch that. Could you please repeat your question?',

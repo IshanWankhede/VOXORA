@@ -3,7 +3,7 @@
 const crypto = require('node:crypto');
 const mongoose = require('mongoose');
 const Document = require('../models/Document');
-const Admin = require('../models/Admin');
+const User = require('../models/User');
 const VoiceSession = require('../models/VoiceSession');
 const SessionEvent = require('../models/SessionEvent');
 const { createLiveKitAdapter } = require('../adapters/livekit');
@@ -97,7 +97,7 @@ function createVoiceSessionService(options = {}) {
       throw new AppError('VOICE_UNAVAILABLE', 503, 'Voice service is currently unavailable');
     }
 
-    const user = await Admin.findOne({ _id: userId, active: true }).select('isEmailVerified');
+    const user = await User.findOne({ _id: userId, active: true }).select('isEmailVerified');
     if (!user) {
       throw new AppError('UNAUTHENTICATED', 401, 'Authentication required');
     }

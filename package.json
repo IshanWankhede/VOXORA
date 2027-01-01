@@ -1,5 +1,5 @@
 {
-  "name": "docucall-ai",
+  "name": "voxora",
   "version": "0.1.0",
   "description": "Browser-based, document-grounded, multilingual AI voice assistant",
   "private": true,
@@ -17,6 +17,8 @@
     "test": "node --test --test-concurrency=1 tests/unit/*.test.js tests/api/*.test.js tests/integration/*.test.js tests/security/*.test.js",
     "lint": "eslint .",
     "db:indexes": "node scripts/db-indexes.js",
+    "db:health": "node scripts/db-health.js",
+    "create-admin": "node scripts/create-admin.js",
     "admin:create": "node scripts/admin-create.js"
   },
   "dependencies": {

@@ -21,7 +21,7 @@ function createToneFrame(durationMs = 120, frequencyHz = 440) {
 class MockChunkedStream extends tts.ChunkedStream {
   constructor(text, instance, connOptions, abortSignal) {
     super(text, instance, connOptions, abortSignal);
-    this.label = 'docucall-mock-tts';
+    this.label = 'VOXORA-mock-tts';
   }
 
   async run() {
@@ -37,7 +37,7 @@ class MockChunkedStream extends tts.ChunkedStream {
 class MockTTS extends tts.TTS {
   constructor() {
     super(SAMPLE_RATE, NUM_CHANNELS, { streaming: false });
-    this.label = 'docucall-mock-tts';
+    this.label = 'VOXORA-mock-tts';
     this._model = 'mock-tts-v1';
     this.targetLanguageCode = 'en-IN';
   }

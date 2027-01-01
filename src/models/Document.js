@@ -12,7 +12,7 @@ const documentSchema = new Schema(
   {
     userId: {
       type: Schema.Types.ObjectId,
-      ref: 'Admin',
+      ref: 'User',
       required: true,
     },
     originalName: {

@@ -29,7 +29,7 @@ export function createScarfCharacterController({ container, stateManager, onStat
     return null;
   }
 
-  const charData = window.DocuCallCharacterData;
+  const charData = window.VOXORACharacterData;
   if (!Array.isArray(charData) || charData.length === 0) {
     return null;
   }

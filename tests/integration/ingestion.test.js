@@ -18,7 +18,7 @@ const { startTestDb, clearTestDb, stopTestDb } = require('../helpers/db');
 
 test('full ingestion: versioned chunks, failure preserves old version, chunks API, delete cascade', async (t) => {
   await startTestDb();
-  const storageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'docucall-ingest-'));
+  const storageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'VOXORA-ingest-'));
   const storage = createLocalStorage({ storageDir });
 
   t.after(async () => {

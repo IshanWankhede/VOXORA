@@ -85,7 +85,7 @@
     }
   }
 
-  global.DocuCallVoiceMedia = {
+  global.VOXORAVoiceMedia = {
     classifyMediaError,
     requestMicrophoneStream,
     stopStream,
