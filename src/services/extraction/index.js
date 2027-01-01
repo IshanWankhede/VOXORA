@@ -3,6 +3,7 @@
 const path = require('node:path');
 const { fork } = require('node:child_process');
 const logger = require('../../utils/logger');
+const { env } = require('../../config/env');
 
 const EXTRACTION_TIMEOUT_MS = 60 * 1000;
 const WORKER_MEMORY_LIMIT_MB = 256;
@@ -15,7 +16,13 @@ const WORKER_PATH = path.resolve(__dirname, 'worker.js');
  * crashes in pdf-parse/pdfjs-dist from taking down the main web server process on Windows.
  * @param {{ filePath: string, mimeType: string, timeoutMs?: number }} params
  */
-function extractInWorker({ filePath, mimeType, timeoutMs = EXTRACTION_TIMEOUT_MS }) {
+function extractInWorker({
+  filePath,
+  mimeType,
+  timeoutMs = EXTRACTION_TIMEOUT_MS,
+  maxPdfPages = env.MAX_PDF_PAGES,
+  maxExtractedChars = env.MAX_EXTRACTED_CHARS,
+}) {
   return new Promise((resolve) => {
     let settled = false;
 
@@ -130,7 +137,7 @@ function extractInWorker({ filePath, mimeType, timeoutMs = EXTRACTION_TIMEOUT_MS
       }
     });
 
-    child.send({ filePath, mimeType });
+    child.send({ filePath, mimeType, maxPdfPages, maxExtractedChars });
   });
 }
 

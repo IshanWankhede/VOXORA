@@ -40,6 +40,9 @@ function createUploadMiddleware(tempDir, maxUploadBytes) {
     limits: {
       fileSize: maxUploadBytes,
       files: 1,
+      parts: 10,
+      fields: 5,
+      fieldSize: 16 * 1024,
     },
   }).single('file');
 
@@ -61,12 +64,15 @@ function createUploadMiddleware(tempDir, maxUploadBytes) {
 
 function createDocumentsRouter(options = {}) {
   const router = express.Router();
+  const maxUploadBytes =
+    options.maxUploadBytes ||
+    Math.max(env.MAX_UPLOAD_BYTES, env.MAX_PDF_BYTES, env.MAX_DOCX_BYTES, env.MAX_TXT_BYTES);
   const documentService = options.documentService || createDocumentService({
     storageDir: options.storageDir || env.STORAGE_DIR,
+    maxUploadBytes: options.maxUploadBytes,
   });
   const controller = createDocumentController(documentService);
   const uploadLimiter = options.uploadRateLimiter || createUploadRateLimiter();
-  const maxUploadBytes = options.maxUploadBytes || env.MAX_UPLOAD_BYTES;
   const uploadMiddleware = createUploadMiddleware(documentService.storage.tempDir, maxUploadBytes);
 
   router.use(requireAuthApi);

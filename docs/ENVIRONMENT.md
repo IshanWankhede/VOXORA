@@ -14,7 +14,7 @@ Template: [.env.example](../.env.example). Validated at startup; values are neve
 | GEMINI_EMBEDDING_MODEL | web | default gemini-embedding-2 |
 | GEMINI_LLM_MODEL | both | gemini LLM; choose a current Flash/Flash-Lite ID from official docs |
 | SARVAM_API_KEY | agent | sarvam selected |
-| STORAGE_DIR, MAX_UPLOAD_BYTES, EMBEDDING_DIMS, VECTOR_STORE, RETRIEVAL_MIN_SCORE | web | optional |
+| STORAGE_DIR, MAX_UPLOAD_BYTES, MAX_PDF_BYTES, MAX_DOCX_BYTES, MAX_TXT_BYTES, MAX_PDF_PAGES, MAX_EXTRACTED_CHARS, EMBEDDING_DIMS, VECTOR_STORE, RETRIEVAL_MIN_SCORE | web | optional |
 | DEFAULT_LANGUAGE | both | optional |
 | TOKEN_TTL_SECONDS, MAX_SESSION_SECONDS, IDLE_TIMEOUT_SECONDS, TRANSCRIPT_RETENTION_DAYS | web (agent reads limits from context) | optional |
 | EMAIL_PROVIDER | web | default `disabled`; set `brevo` or `smtp` to enable transactional emails |

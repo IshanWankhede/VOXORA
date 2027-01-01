@@ -9,7 +9,9 @@ const request = require('supertest');
 const { createApp } = require('../../src/app');
 const authService = require('../../src/services/authService');
 const { startTestDb, clearTestDb, stopTestDb } = require('../helpers/db');
-const { buildSingleEntryZip } = require('../fixtures/zipHelper');
+const { buildSingleEntryZip, buildMultiEntryZip } = require('../fixtures/zipHelper');
+const { validateUploadedFile } = require('../../src/utils/fileSignature');
+const { extractInWorker } = require('../../src/services/extraction');
 
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
@@ -201,4 +203,132 @@ test('document upload, validation, deduplication, zip-bomb, cross-user 404, and 
   const finalFiles = await listStorageFiles(storageDir);
   assert.equal(finalFiles.filter((f) => f.startsWith('tmp')).length, 0);
   assert.equal(finalFiles.filter((f) => !f.startsWith('tmp')).length, 3);
+});
+
+test('document upload security: unauthenticated, unsupported types, macro/traversal DOCX, malformed PDF, empty, bounds, and cleanup', async (t) => {
+  await startTestDb();
+  const storageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'voxora-sec-docs-'));
+
+  t.after(async () => {
+    await stopTestDb();
+    await fs.rm(storageDir, { recursive: true, force: true });
+  });
+
+  await clearTestDb();
+
+  const app = createApp({
+    documents: {
+      storageDir,
+      uploadRateLimiter: (_req, _res, next) => next(),
+    },
+  });
+
+  await authService.createAdmin({
+    email: 'secuser@example.com',
+    password: 'Password123!',
+    name: 'Sec User',
+  });
+  const session = await loginAs(app, 'secuser@example.com', 'Password123!');
+
+  // 1. Unauthenticated upload rejected with 401
+  const unauthRes = await request(app)
+    .post('/api/v1/documents')
+    .attach('file', Buffer.from('hello\n'), { filename: 'unauth.txt', contentType: 'text/plain' });
+  assert.equal(unauthRes.status, 401);
+
+  // 2. Unsupported extensions (.html, .svg, .docm, .csv, .exe) rejected with 415
+  for (const [filename, contentType, data] of [
+    ['page.html', 'text/html', '<script>alert(1)</script>'],
+    ['icon.svg', 'image/svg+xml', '<svg onload="alert(1)"/>'],
+    ['macro.docm', 'application/vnd.ms-word.document.macroEnabled.12', 'PK\x03\x04'],
+    ['data.csv', 'text/csv', 'a,b\n1,2\n'],
+    ['tool.exe', 'application/x-msdownload', 'MZ\x90\x00'],
+  ]) {
+    const res = await session.agent
+      .post('/api/v1/documents')
+      .set('X-CSRF-Token', session.csrfToken)
+      .attach('file', Buffer.from(data), { filename, contentType });
+    assert.equal(res.status, 415, `${filename} should be rejected with 415`);
+  }
+
+  // 3. Empty file rejected with 400
+  const emptyRes = await session.agent
+    .post('/api/v1/documents')
+    .set('X-CSRF-Token', session.csrfToken)
+    .attach('file', Buffer.alloc(0), { filename: 'empty.txt', contentType: 'text/plain' });
+  assert.equal(emptyRes.status, 400);
+
+  // 4. Malformed PDF (valid magic header, missing %%EOF) rejected with 415
+  const corruptPdf = Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\n');
+  const corruptPdfRes = await session.agent
+    .post('/api/v1/documents')
+    .set('X-CSRF-Token', session.csrfToken)
+    .attach('file', corruptPdf, { filename: 'corrupt.pdf', contentType: 'application/pdf' });
+  assert.equal(corruptPdfRes.status, 415);
+  assert.equal(corruptPdfRes.body.error.code, 'UNSUPPORTED_FILE_TYPE');
+
+  // 5. DOCX containing macro (word/vbaProject.bin) rejected with 415
+  const macroDocx = buildMultiEntryZip([
+    { name: 'word/document.xml', data: Buffer.from('<w:document/>') },
+    { name: 'word/vbaProject.bin', data: Buffer.from('VBA') },
+  ]);
+  const macroRes = await session.agent
+    .post('/api/v1/documents')
+    .set('X-CSRF-Token', session.csrfToken)
+    .attach('file', macroDocx, { filename: 'macro.docx', contentType: DOCX_MIME });
+  assert.equal(macroRes.status, 415);
+
+  // 6. DOCX containing path traversal entry rejected with 415
+  const traversalDocx = buildMultiEntryZip([
+    { name: 'word/document.xml', data: Buffer.from('<w:document/>') },
+    { name: '../../evil.txt', data: Buffer.from('pwn') },
+  ]);
+  const traversalRes = await session.agent
+    .post('/api/v1/documents')
+    .set('X-CSRF-Token', session.csrfToken)
+    .attach('file', traversalDocx, { filename: 'traversal.docx', contentType: DOCX_MIME });
+  assert.equal(traversalRes.status, 415);
+
+  // 7. DOCX exceeding max entry count (>1000 entries) rejected with 415
+  const manyEntries = [{ name: 'word/document.xml', data: Buffer.from('<w:document/>') }];
+  for (let i = 0; i < 1005; i += 1) {
+    manyEntries.push({ name: `word/media/f${i}.xml`, data: Buffer.from('a') });
+  }
+  const manyDocx = buildMultiEntryZip(manyEntries);
+  const manyRes = await session.agent
+    .post('/api/v1/documents')
+    .set('X-CSRF-Token', session.csrfToken)
+    .attach('file', manyDocx, { filename: 'many.docx', contentType: DOCX_MIME });
+  assert.equal(manyRes.status, 415);
+
+  // 8. Per-type size limit: TXT > 2 MB (MAX_TXT_BYTES) rejected with 413
+  const bigTxtPath = path.join(storageDir, 'big-test.txt');
+  await fs.writeFile(bigTxtPath, 'a');
+  await assert.rejects(
+    () =>
+      validateUploadedFile({
+        path: bigTxtPath,
+        originalname: 'big.txt',
+        mimetype: 'text/plain',
+        size: 3 * 1024 * 1024,
+      }),
+    (err) => err && err.status === 413 && err.code === 'PAYLOAD_TOO_LARGE'
+  );
+  await fs.unlink(bigTxtPath);
+
+  // 9. Excessive extracted text fails cleanly with TOO_LARGE_TEXT
+  const largeTxtPath = path.join(storageDir, 'extract-limit.txt');
+  await fs.writeFile(largeTxtPath, 'A'.repeat(200), 'utf8');
+  const extractRes = await extractInWorker({
+    filePath: largeTxtPath,
+    mimeType: 'text/plain',
+    maxExtractedChars: 50,
+  });
+  assert.equal(extractRes.ok, false);
+  assert.equal(extractRes.code, 'TOO_LARGE_TEXT');
+  await fs.unlink(largeTxtPath);
+
+  // 10. All failed uploads leave zero lingering temp or stored files
+  const remaining = await listStorageFiles(storageDir);
+  assert.equal(remaining.length, 0);
 });

@@ -3,12 +3,22 @@
 const fs = require('node:fs/promises');
 const { PDFParse, PasswordException } = require('pdf-parse');
 
-async function extractPdf(filePath) {
+async function extractPdf(filePath, options = {}) {
+  const maxPdfPages = Number(options.maxPdfPages) > 0 ? Number(options.maxPdfPages) : 500;
   const data = await fs.readFile(filePath);
   const parser = new PDFParse({ data });
 
   try {
     const result = await parser.getText();
+    const rawPageCount = Array.isArray(result.pages)
+      ? result.pages.length
+      : Number(result.total || 0);
+    if (rawPageCount > maxPdfPages) {
+      const err = new Error(`PDF page count (${rawPageCount}) exceeds limit (${maxPdfPages})`);
+      err.code = 'TOO_LARGE_TEXT';
+      throw err;
+    }
+
     const pages = Array.isArray(result.pages)
       ? result.pages.map((p) => ({
           page: Number(p.num) || 1,

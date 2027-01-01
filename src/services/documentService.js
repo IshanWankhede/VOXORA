@@ -69,7 +69,9 @@ function createDocumentService(options = {}) {
     const storageKey = storage.generateKey();
 
     try {
-      const { mimeType } = await validateUploadedFile(file);
+      const { mimeType } = await validateUploadedFile(file, {
+        maxUploadBytes: options.maxUploadBytes,
+      });
       const sha256 = await sha256File(file.path);
       const originalName = sanitizeDisplayName(file.originalname);
 
