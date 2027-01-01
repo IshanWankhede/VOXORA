@@ -6,8 +6,10 @@ const mongoose = require('mongoose');
 const request = require('supertest');
 const { createApp } = require('../../src/app');
 const authService = require('../../src/services/authService');
+const RefreshToken = require('../../src/models/RefreshToken');
 const AuditLog = require('../../src/models/AuditLog');
-const { IDLE_TIMEOUT_MS, ABSOLUTE_TIMEOUT_MS } = require('../../src/middleware/requireAuth');
+const { ACCESS_COOKIE_NAME, REFRESH_COOKIE_NAME } = require('../../src/services/jwtService');
+const { CSRF_COOKIE_NAME } = require('../../src/middleware/csrf');
 const { startTestDb, clearTestDb, stopTestDb } = require('../helpers/db');
 
 function extractCookieValue(setCookieHeader, name) {
@@ -54,9 +56,9 @@ test('authentication flows: success, failure, fixation, CSRF, expiry, lockout, p
   const agent = request.agent(app);
   const csrfInit = await agent.get('/api/v1/auth/csrf');
   assert.equal(csrfInit.status, 200);
-  const preLoginCookie = extractCookieValue(csrfInit.headers['set-cookie'], 'dc.sid');
+  const preLoginCsrfCookie = extractCookieValue(csrfInit.headers['set-cookie'], CSRF_COOKIE_NAME);
   const csrfToken = csrfInit.body.data.csrfToken;
-  assert.ok(preLoginCookie);
+  assert.ok(preLoginCsrfCookie);
   assert.ok(csrfToken);
 
   const wrongCsrf = await agent
@@ -90,13 +92,20 @@ test('authentication flows: success, failure, fixation, CSRF, expiry, lockout, p
   assert.equal(loginRes.status, 200);
   assert.equal(loginRes.body.data.admin.email, email);
   assert.equal(loginRes.body.data.admin.passwordHash, undefined);
-  const postLoginCookie = extractCookieValue(loginRes.headers['set-cookie'], 'dc.sid');
-  assert.ok(postLoginCookie);
-  assert.notEqual(postLoginCookie, preLoginCookie, 'Session cookie must regenerate on login');
+  const accessCookie = extractCookieValue(loginRes.headers['set-cookie'], ACCESS_COOKIE_NAME);
+  const refreshCookie = extractCookieValue(loginRes.headers['set-cookie'], REFRESH_COOKIE_NAME);
+  const postLoginCsrfCookie = extractCookieValue(loginRes.headers['set-cookie'], CSRF_COOKIE_NAME);
+  assert.ok(accessCookie);
+  assert.ok(refreshCookie);
+  assert.ok(postLoginCsrfCookie);
+  assert.notEqual(postLoginCsrfCookie, preLoginCsrfCookie, 'CSRF cookie must rotate on login');
 
-  const rawCookie = loginRes.headers['set-cookie'].find((c) => c.startsWith('dc.sid='));
-  assert.match(rawCookie, /HttpOnly/i);
-  assert.match(rawCookie, /SameSite=Lax/i);
+  const rawAccessCookie = loginRes.headers['set-cookie'].find((c) => c.startsWith(`${ACCESS_COOKIE_NAME}=`));
+  const rawRefreshCookie = loginRes.headers['set-cookie'].find((c) => c.startsWith(`${REFRESH_COOKIE_NAME}=`));
+  assert.match(rawAccessCookie, /HttpOnly/i);
+  assert.match(rawAccessCookie, /SameSite=Lax/i);
+  assert.match(rawRefreshCookie, /HttpOnly/i);
+  assert.match(rawRefreshCookie, /SameSite=Lax/i);
 
   const authCsrf = loginRes.body.data.csrfToken;
   assert.ok(authCsrf);
@@ -127,35 +136,29 @@ test('authentication flows: success, failure, fixation, CSRF, expiry, lockout, p
   const currentStillValid = await agent.get('/api/v1/auth/me');
   assert.equal(currentStillValid.status, 200);
 
-  const otherRevoked = await otherAgent.get('/api/v1/auth/me');
-  assert.equal(otherRevoked.status, 401);
+  const otherRefreshRevoked = await otherAgent
+    .post('/api/v1/auth/refresh')
+    .set('X-CSRF-Token', otherLogin.body.data.csrfToken);
+  assert.equal(otherRefreshRevoked.status, 401);
 
-  // 8. Idle and absolute expiry enforced
-  const sessions = mongoose.connection.collection('sessions');
-  await sessions.updateMany(
-    { 'session.adminId': created.id },
-    { $set: { 'session.lastActivityAt': Date.now() - IDLE_TIMEOUT_MS - 1000 } }
-  );
-  const idleExpired = await agent.get('/api/v1/auth/me');
-  assert.equal(idleExpired.status, 401);
-  assert.equal(idleExpired.body.error.code, 'SESSION_EXPIRED');
-
-  // Re-login and test absolute expiry
-  const agentAbs = request.agent(app);
-  const absCsrf = (await agentAbs.get('/api/v1/auth/csrf')).body.data.csrfToken;
-  const absLogin = await agentAbs
+  // 8. Refresh token expiry enforced explicitly
+  const agentExp = request.agent(app);
+  const expCsrf = (await agentExp.get('/api/v1/auth/csrf')).body.data.csrfToken;
+  const expLogin = await agentExp
     .post('/api/v1/auth/login')
-    .set('X-CSRF-Token', absCsrf)
+    .set('X-CSRF-Token', expCsrf)
     .send({ email, password: newPassword });
-  assert.equal(absLogin.status, 200);
+  assert.equal(expLogin.status, 200);
 
-  await sessions.updateMany(
-    { 'session.adminId': created.id },
-    { $set: { 'session.createdAt': Date.now() - ABSOLUTE_TIMEOUT_MS - 1000 } }
+  await RefreshToken.updateMany(
+    { userId: new mongoose.Types.ObjectId(created.id) },
+    { $set: { expiresAt: new Date(Date.now() - 1000) } }
   );
-  const absExpired = await agentAbs.get('/api/v1/auth/me');
-  assert.equal(absExpired.status, 401);
-  assert.equal(absExpired.body.error.code, 'SESSION_EXPIRED');
+  const expiredRefresh = await agentExp
+    .post('/api/v1/auth/refresh')
+    .set('X-CSRF-Token', expLogin.body.data.csrfToken);
+  assert.equal(expiredRefresh.status, 401);
+  assert.equal(expiredRefresh.body.error.code, 'INVALID_REFRESH_TOKEN');
 
   // 9. Logout destroys session
   const logoutAgent = request.agent(app);

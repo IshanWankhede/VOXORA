@@ -5,6 +5,7 @@ Template: [.env.example](../.env.example). Validated at startup; values are neve
 |---|---|---|
 | NODE_ENV, PORT, APP_BASE_URL | web | always (defaults for first two) |
 | MONGODB_URI, SESSION_SECRET | web | always (from phases 03, 04) |
+| JWT_ACCESS_SECRET, JWT_ACCESS_TTL_SECONDS, JWT_REFRESH_TTL_SECONDS | web | `JWT_ACCESS_SECRET` required in production; TTLs default to `900`s and `604800`s |
 | ADMIN_NAME, ADMIN_EMAIL, ADMIN_PASSWORD | cli (`npm run create-admin`) | only when bootstrapping the initial admin account |
 | UPSTASH_REDIS_REST_URL, UPSTASH_REDIS_REST_TOKEN | web | optional; enables Upstash Redis distributed rate limiting and caching |
 | LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET | both | voice (phase 12+) |

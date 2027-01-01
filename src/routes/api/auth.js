@@ -158,6 +158,11 @@ function createAuthRouter(options = {}) {
     asyncHandler(controller.login)
   );
   router.post(
+    '/refresh',
+    csrfProtection,
+    asyncHandler(controller.refresh)
+  );
+  router.post(
     '/logout',
     requireAuthApi,
     csrfProtection,

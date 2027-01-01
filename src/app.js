@@ -3,11 +3,9 @@
 const path = require('node:path');
 const express = require('express');
 const helmet = require('helmet');
-const mongoose = require('mongoose');
 const requestId = require('./middleware/requestId');
 const notFound = require('./middleware/notFound');
 const errorHandler = require('./middleware/errorHandler');
-const { createSessionMiddleware } = require('./middleware/session');
 const createRoutes = require('./routes');
 const createWebhooksRouter = require('./routes/webhooks');
 const { env } = require('./config/env');
@@ -139,17 +137,6 @@ function createApp(options = {}) {
 
   if (options.sessionMiddleware) {
     app.use(options.sessionMiddleware);
-  } else if (
-    options.sessionStore ||
-    mongoose.connection.readyState === 1 ||
-    (env.MONGODB_URI && env.NODE_ENV !== 'test')
-  ) {
-    app.use(
-      createSessionMiddleware({
-        store: options.sessionStore,
-        secret: options.sessionSecret,
-      })
-    );
   }
 
   app.use(

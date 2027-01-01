@@ -4,6 +4,7 @@ const crypto = require('node:crypto');
 const argon2 = require('argon2');
 const mongoose = require('mongoose');
 const User = require('../models/User');
+const { revokeAllUserRefreshTokens } = require('./jwtService');
 const AppError = require('../utils/AppError');
 
 const MIN_PASSWORD_LENGTH = 12;
@@ -299,16 +300,8 @@ async function getAdminById(adminId) {
   return toSafeAdmin(admin);
 }
 
-async function destroyOtherSessions(adminId, currentSessionId) {
-  if (mongoose.connection.readyState !== 1) {
-    return 0;
-  }
-  const sessionsCollection = mongoose.connection.collection('sessions');
-  const result = await sessionsCollection.deleteMany({
-    'session.adminId': String(adminId),
-    _id: { $ne: currentSessionId },
-  });
-  return result.deletedCount || 0;
+async function destroyOtherSessions(adminId) {
+  return revokeAllUserRefreshTokens(adminId);
 }
 
 async function changePassword({ adminId, currentPassword, newPassword, currentSessionId }) {

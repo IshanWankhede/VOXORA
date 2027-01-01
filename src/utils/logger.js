@@ -21,6 +21,10 @@ const REDACT_PATHS = [
   'body.token',
   'UPSTASH_REDIS_REST_TOKEN',
   '*.UPSTASH_REDIS_REST_TOKEN',
+  'JWT_ACCESS_SECRET',
+  '*.JWT_ACCESS_SECRET',
+  'refreshToken',
+  'accessToken',
 ];
 
 const logger = pino({

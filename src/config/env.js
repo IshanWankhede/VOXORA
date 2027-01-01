@@ -27,6 +27,12 @@ const envSchema = z
       (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
       z.string().min(16).optional()
     ),
+    JWT_ACCESS_SECRET: z.preprocess(
+      (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+      z.string().min(16).optional()
+    ),
+    JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
+    JWT_REFRESH_TTL_SECONDS: z.coerce.number().int().min(300).max(90 * 86400).default(604800),
     ADMIN_NAME: z.preprocess(
       (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
       z.string().min(1).max(80).optional()
@@ -149,11 +155,11 @@ const envSchema = z
         message: 'MONGODB_URI is required in production',
       });
     }
-    if (data.NODE_ENV === 'production' && !data.SESSION_SECRET) {
+    if (data.NODE_ENV === 'production' && !data.JWT_ACCESS_SECRET && !data.SESSION_SECRET) {
       ctx.addIssue({
         code: 'custom',
-        path: ['SESSION_SECRET'],
-        message: 'SESSION_SECRET is required in production',
+        path: ['JWT_ACCESS_SECRET'],
+        message: 'JWT_ACCESS_SECRET is required in production',
       });
     }
     if (data.NODE_ENV === 'production' && data.EMBEDDING_PROVIDER === 'mock') {
@@ -300,6 +306,9 @@ function loadConfig(sourceEnv = process.env) {
     LOG_LEVEL: resolvedLogLevel,
     MONGODB_URI: parsed.MONGODB_URI,
     SESSION_SECRET: parsed.SESSION_SECRET,
+    JWT_ACCESS_SECRET: parsed.JWT_ACCESS_SECRET,
+    JWT_ACCESS_TTL_SECONDS: parsed.JWT_ACCESS_TTL_SECONDS,
+    JWT_REFRESH_TTL_SECONDS: parsed.JWT_REFRESH_TTL_SECONDS,
     ADMIN_NAME: parsed.ADMIN_NAME,
     ADMIN_EMAIL: parsed.ADMIN_EMAIL,
     ADMIN_PASSWORD: parsed.ADMIN_PASSWORD,

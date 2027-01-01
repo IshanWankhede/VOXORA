@@ -1,10 +1,15 @@
 'use strict';
 
 const AppError = require('../utils/AppError');
-
-const IDLE_TIMEOUT_MS = 30 * 60 * 1000;
-const REMEMBER_ME_TIMEOUT_MS = 7 * 24 * 60 * 60 * 1000;
-const ABSOLUTE_TIMEOUT_MS = 8 * 60 * 60 * 1000;
+const { parseCookies } = require('../utils/cookies');
+const {
+  ACCESS_COOKIE_NAME,
+  REFRESH_COOKIE_NAME,
+  verifyAccessToken,
+  rotateRefreshToken,
+  setAuthCookies,
+  clearAuthCookies,
+} = require('../services/jwtService');
 
 function sanitizeReturnUrl(raw) {
   if (typeof raw !== 'string') {
@@ -23,70 +28,65 @@ function sanitizeReturnUrl(raw) {
   return trimmed;
 }
 
-function isSessionExpired(session) {
-  if (!session || !session.adminId || !session.createdAt || !session.lastActivityAt) {
-    return true;
+async function requireAuthPage(req, res, next) {
+  const cookies = parseCookies(req);
+  const accessCheck = verifyAccessToken(cookies[ACCESS_COOKIE_NAME]);
+
+  if (accessCheck.valid) {
+    res.locals.currentAdmin = accessCheck.payload;
+    req.adminId = accessCheck.payload.id;
+    req.userRole = accessCheck.payload.role;
+    return next();
   }
-  const now = Date.now();
-  const maxAbsolute = session.rememberMe ? REMEMBER_ME_TIMEOUT_MS : ABSOLUTE_TIMEOUT_MS;
-  const maxIdle = session.rememberMe ? REMEMBER_ME_TIMEOUT_MS : IDLE_TIMEOUT_MS;
-  if (now - session.createdAt > maxAbsolute) {
-    return true;
+
+  const refreshRaw = cookies[REFRESH_COOKIE_NAME];
+  if (refreshRaw) {
+    try {
+      const rotated = await rotateRefreshToken({
+        rawToken: refreshRaw,
+        userAgent: req.get('user-agent'),
+        ip: req.ip,
+      });
+
+      if (rotated.ok) {
+        setAuthCookies(res, rotated);
+        res.locals.currentAdmin = rotated.user;
+        req.adminId = rotated.user.id;
+        req.userRole = rotated.user.role;
+        return next();
+      }
+    } catch {
+      // Fall through to login redirect
+    }
+    clearAuthCookies(res);
   }
-  if (now - session.lastActivityAt > maxIdle) {
-    return true;
-  }
-  return false;
+
+  const returnTo = req.method === 'GET' ? sanitizeReturnUrl(req.originalUrl) : '/';
+  const target = returnTo !== '/' ? `/login?next=${encodeURIComponent(returnTo)}` : '/login';
+  return res.redirect(target);
 }
 
-function destroyExpiredSession(req, res, callback) {
-  res.clearCookie('dc.sid');
-  if (req.session && typeof req.session.destroy === 'function') {
-    return req.session.destroy(() => callback());
-  }
-  return callback();
-}
+function requireAuthApi(req, _res, next) {
+  const cookies = parseCookies(req);
+  const accessCheck = verifyAccessToken(cookies[ACCESS_COOKIE_NAME]);
 
-function requireAuthPage(req, res, next) {
-  if (!req.session || !req.session.adminId) {
-    const returnTo = req.method === 'GET' ? sanitizeReturnUrl(req.originalUrl) : '/';
-    const target = returnTo !== '/' ? `/login?next=${encodeURIComponent(returnTo)}` : '/login';
-    return res.redirect(target);
-  }
-
-  if (isSessionExpired(req.session)) {
-    return destroyExpiredSession(req, res, () => res.redirect('/login'));
-  }
-
-  req.session.lastActivityAt = Date.now();
-  res.locals.currentAdmin = {
-    id: req.session.adminId,
-    name: req.session.adminName || 'User',
-    email: req.session.adminEmail || '',
-    role: req.session.userRole || 'user',
-  };
-  return next();
-}
-
-function requireAuthApi(req, res, next) {
-  if (!req.session || !req.session.adminId) {
+  if (!accessCheck.valid) {
+    if (accessCheck.expired) {
+      return next(new AppError('ACCESS_TOKEN_EXPIRED', 401, 'Access token expired'));
+    }
     return next(new AppError('UNAUTHENTICATED', 401, 'Authentication required'));
   }
 
-  if (isSessionExpired(req.session)) {
-    return destroyExpiredSession(req, res, () =>
-      next(new AppError('SESSION_EXPIRED', 401, 'Session expired'))
-    );
-  }
-
-  req.session.lastActivityAt = Date.now();
-  req.adminId = req.session.adminId;
-  req.userRole = req.session.userRole || 'user';
+  req.adminId = accessCheck.payload.id;
+  req.userRole = accessCheck.payload.role;
+  req.authUser = accessCheck.payload;
   return next();
 }
 
 function requireGuestPage(req, res, next) {
-  if (req.session && req.session.adminId && !isSessionExpired(req.session)) {
+  const cookies = parseCookies(req);
+  const accessCheck = verifyAccessToken(cookies[ACCESS_COOKIE_NAME]);
+  if (accessCheck.valid) {
     return res.redirect('/');
   }
   return next();
@@ -94,7 +94,7 @@ function requireGuestPage(req, res, next) {
 
 function requireRole(role) {
   return function checkRole(req, _res, next) {
-    const currentRole = req.userRole || (req.session && req.session.userRole);
+    const currentRole = req.userRole;
     if (currentRole !== role) {
       return next(new AppError('FORBIDDEN', 403, 'Insufficient permissions'));
     }
@@ -108,8 +108,4 @@ module.exports = {
   requireGuestPage,
   requireRole,
   sanitizeReturnUrl,
-  isSessionExpired,
-  IDLE_TIMEOUT_MS,
-  REMEMBER_ME_TIMEOUT_MS,
-  ABSOLUTE_TIMEOUT_MS,
 };

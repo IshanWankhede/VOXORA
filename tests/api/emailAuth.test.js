@@ -375,8 +375,12 @@ test('password-reset OTP workflow: anti-enumeration, purpose isolation, strength
   // User is NOT auto-logged in after reset
   assert.equal((await anonAgent.get('/api/v1/auth/me')).status, 401);
 
-  // Old authenticated session is invalidated
-  assert.equal((await activeAgent.get('/api/v1/auth/me')).status, 401);
+  // Old authenticated refresh token is revoked
+  const postResetActiveCsrf = (await activeAgent.get('/api/v1/auth/csrf')).body.data.csrfToken;
+  assert.equal(
+    (await activeAgent.post('/api/v1/auth/refresh').set('X-CSRF-Token', postResetActiveCsrf)).status,
+    401
+  );
 
   // Reset authorization cannot be reused
   const reuseComplete = await anonAgent
