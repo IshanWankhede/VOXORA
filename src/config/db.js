@@ -38,8 +38,10 @@ function validateMongoUri(uri) {
   }
 }
 
+let connectPromise = null;
+
 /**
- * Connect Mongoose to MongoDB with safe defaults.
+ * Connect Mongoose to MongoDB with safe defaults and serverless connection reuse.
  * Never logs the connection URI.
  * @param {string | undefined} [uri]
  * @param {{ autoIndex?: boolean, serverSelectionTimeoutMS?: number }} [options]
@@ -49,6 +51,14 @@ async function connectDb(uri = env.MONGODB_URI, options = {}) {
   mongoose.set('sanitizeFilter', true);
   attachListeners();
 
+  if (mongoose.connection.readyState === 1) {
+    return mongoose.connection;
+  }
+
+  if (connectPromise) {
+    return connectPromise;
+  }
+
   const autoIndex =
     typeof options.autoIndex === 'boolean' ? options.autoIndex : env.NODE_ENV !== 'production';
   const serverSelectionTimeoutMS =
@@ -56,12 +66,17 @@ async function connectDb(uri = env.MONGODB_URI, options = {}) {
       ? options.serverSelectionTimeoutMS
       : SERVER_SELECTION_TIMEOUT_MS;
 
-  await mongoose.connect(uri, {
-    autoIndex,
-    serverSelectionTimeoutMS,
-  });
+  connectPromise = mongoose
+    .connect(uri, {
+      autoIndex,
+      serverSelectionTimeoutMS,
+    })
+    .then(() => mongoose.connection)
+    .finally(() => {
+      connectPromise = null;
+    });
 
-  return mongoose.connection;
+  return connectPromise;
 }
 
 async function disconnectDb() {

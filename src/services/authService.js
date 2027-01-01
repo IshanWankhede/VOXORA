@@ -101,7 +101,14 @@ async function createAdmin({ email, name, password }) {
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-async function registerUser({ name, email, password, confirmPassword, acceptTerms }) {
+async function registerUser({
+  name,
+  email,
+  password,
+  confirmPassword,
+  acceptTerms,
+  isEmailVerified = false,
+}) {
   const normalizedEmail = String(email || '').trim().toLowerCase();
   const normalizedName = String(name || '').trim();
 
@@ -133,7 +140,8 @@ async function registerUser({ name, email, password, confirmPassword, acceptTerm
       name: normalizedName,
       passwordHash,
       role: 'user',
-      isEmailVerified: false,
+      isEmailVerified: Boolean(isEmailVerified),
+      emailVerifiedAt: isEmailVerified ? new Date() : undefined,
       acceptedTermsAt: new Date(),
       active: true,
     });
@@ -144,6 +152,28 @@ async function registerUser({ name, email, password, confirmPassword, acceptTerm
     }
     throw err;
   }
+}
+
+async function emailExists(email) {
+  const normalizedEmail = String(email || '').trim().toLowerCase();
+  if (!normalizedEmail) {
+    return false;
+  }
+  const existing = await Admin.findOne({ email: normalizedEmail }).select('_id');
+  return Boolean(existing);
+}
+
+async function markEmailVerifiedByEmail(email) {
+  const normalizedEmail = String(email || '').trim().toLowerCase();
+  const user = await Admin.findOneAndUpdate(
+    { email: normalizedEmail, active: true },
+    {
+      $set: { isEmailVerified: true, emailVerifiedAt: new Date() },
+      $unset: { emailVerificationTokenHash: 1, emailVerificationExpires: 1 },
+    },
+    { returnDocument: 'after' }
+  );
+  return user ? toSafeAdmin(user) : null;
 }
 
 async function updateProfile({ userId, name }) {
@@ -208,6 +238,14 @@ async function authenticate({ email, password }) {
   admin.lockedUntil = undefined;
   admin.lastLoginAt = new Date();
   await admin.save();
+
+  if (!admin.isEmailVerified) {
+    throw new AppError(
+      'EMAIL_NOT_VERIFIED',
+      403,
+      'Please verify your email address before signing in.'
+    );
+  }
 
   return toSafeAdmin(admin);
 }
@@ -382,6 +420,8 @@ module.exports = {
   hashToken,
   createAdmin,
   registerUser,
+  emailExists,
+  markEmailVerifiedByEmail,
   updateProfile,
   authenticate,
   getAdminById,

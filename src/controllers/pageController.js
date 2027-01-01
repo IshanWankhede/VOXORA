@@ -7,6 +7,7 @@ const { getDashboardAnalytics } = require('../services/analyticsService');
 const authService = require('../services/authService');
 const { defaultEmailService } = require('../services/emailService');
 const emailTemplates = require('../services/emailTemplates');
+const otpService = require('../services/otpService');
 const { sanitizeReturnUrl } = require('../middleware/requireAuth');
 const { env } = require('../config/env');
 
@@ -36,10 +37,17 @@ function renderLogin(req, res) {
   });
 }
 
-function renderRegister(_req, res) {
+function renderRegister(req, res) {
+  const emailConfigured = defaultEmailService.isConfigured();
+  const pendingEmail = (req.session && req.session.pendingOtpEmail) || '';
+  const verifiedEmail = (req.session && req.session.verifiedEmail) || '';
   return res.render('layouts/auth', {
     title: 'Create account',
     pageView: 'register',
+    emailConfigured,
+    pendingEmail,
+    maskedPendingEmail: pendingEmail ? otpService.maskEmail(pendingEmail) : '',
+    verifiedEmail,
   });
 }
 

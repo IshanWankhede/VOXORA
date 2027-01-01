@@ -12,6 +12,19 @@ const {
 const validate = require('../../middleware/validate');
 const asyncHandler = require('../../utils/asyncHandler');
 
+const otpRequestSchema = z.object({
+  email: z.string().trim().pipe(z.email().max(254)),
+});
+
+const otpVerifySchema = z.object({
+  email: z.string().trim().pipe(z.email().max(254)),
+  otp: z.string().trim().regex(/^\d{6}$/, 'Verification code must be 6 digits'),
+});
+
+const confirmOtpSchema = z.object({
+  otp: z.string().trim().regex(/^\d{6}$/, 'Verification code must be 6 digits'),
+});
+
 const registerSchema = z.object({
   name: z.string().trim().min(1).max(80),
   email: z.string().trim().pipe(z.email().max(254)),
@@ -49,6 +62,25 @@ function createAuthRouter(options = {}) {
 
   router.get('/csrf', controller.getCsrf);
   router.post(
+    '/otp/request',
+    emailLimiter,
+    csrfProtection,
+    validate(otpRequestSchema),
+    asyncHandler(controller.requestRegistrationOtp)
+  );
+  router.post(
+    '/otp/verify',
+    loginLimiter,
+    csrfProtection,
+    validate(otpVerifySchema),
+    asyncHandler(controller.verifyRegistrationOtp)
+  );
+  router.post(
+    '/otp/change-email',
+    csrfProtection,
+    asyncHandler(controller.changeRegistrationEmail)
+  );
+  router.post(
     '/register',
     loginLimiter,
     csrfProtection,
@@ -61,6 +93,14 @@ function createAuthRouter(options = {}) {
     csrfProtection,
     emailLimiter,
     asyncHandler(controller.resendVerification)
+  );
+  router.post(
+    '/verify-email/confirm',
+    requireAuthApi,
+    csrfProtection,
+    loginLimiter,
+    validate(confirmOtpSchema),
+    asyncHandler(controller.confirmVerificationOtp)
   );
   router.post(
     '/forgot-password',

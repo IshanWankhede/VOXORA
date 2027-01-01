@@ -2,6 +2,7 @@
 
 const authService = require('../services/authService');
 const auditService = require('../services/auditService');
+const otpService = require('../services/otpService');
 const { defaultEmailService } = require('../services/emailService');
 const emailTemplates = require('../services/emailTemplates');
 const { env } = require('../config/env');
@@ -62,49 +63,169 @@ function createAuthController(options = {}) {
     return csrfToken;
   }
 
-  async function sendVerificationEmailForUser(userId) {
+  async function requestRegistrationOtp(req, res) {
     if (!emailService.isConfigured()) {
-      return { sent: false, reason: 'EMAIL_UNAVAILABLE' };
+      throw new AppError(
+        'EMAIL_UNAVAILABLE',
+        503,
+        'Transactional email service is not configured'
+      );
     }
-    const issued = await authService.issueEmailVerification(userId);
-    if (issued.alreadyVerified) {
-      return { sent: false, alreadyVerified: true };
+
+    const email = otpService.validateEmailOrThrow(req.body.email);
+    const exists = await authService.emailExists(email);
+    const maskedEmail = otpService.maskEmail(email);
+
+    if (req.session) {
+      req.session.pendingOtpEmail = email;
+      delete req.session.verifiedEmail;
     }
-    const verifyUrl = `${baseUrl}/verify-email?token=${encodeURIComponent(issued.rawToken)}`;
-    const tpl = emailTemplates.buildVerificationEmail({
-      name: issued.user.name,
-      verifyUrl,
-      expiresMinutes: issued.expiresMinutes,
+
+    if (exists) {
+      await auditService.recordAudit({
+        action: 'auth.otp.request_existing',
+        targetType: 'Admin',
+        ip: req.ip,
+      });
+      return res.status(200).json({
+        data: {
+          maskedEmail,
+          expiresInSeconds: Math.round(otpService.OTP_TTL_MS / 1000),
+          cooldownSeconds: Math.round(otpService.RESEND_COOLDOWN_MS / 1000),
+          message: 'If this email is eligible, a 6-digit verification code has been sent.',
+        },
+        meta: { requestId: req.id },
+      });
+    }
+
+    const issued = await otpService.issueOtp(email);
+    const tpl = emailTemplates.buildOtpVerificationEmail({
+      otp: issued.otp,
+      expiresMinutes: Math.round(issued.expiresInSeconds / 60),
     });
-    await emailService.sendEmail({
-      to: issued.user.email,
-      subject: tpl.subject,
-      html: tpl.html,
-      text: tpl.text,
+
+    try {
+      await emailService.sendEmail({
+        to: issued.email,
+        subject: tpl.subject,
+        html: tpl.html,
+        text: tpl.text,
+      });
+    } catch (err) {
+      await otpService.clearOtp(issued.email);
+      throw err;
+    }
+
+    await auditService.recordAudit({
+      action: 'auth.otp.sent',
+      targetType: 'EmailOtp',
+      ip: req.ip,
     });
-    return { sent: true };
+
+    return res.status(200).json({
+      data: {
+        maskedEmail: issued.maskedEmail,
+        expiresInSeconds: issued.expiresInSeconds,
+        cooldownSeconds: issued.cooldownSeconds,
+        message: 'If this email is eligible, a 6-digit verification code has been sent.',
+      },
+      meta: { requestId: req.id },
+    });
+  }
+
+  async function verifyRegistrationOtp(req, res) {
+    const email = otpService.validateEmailOrThrow(req.body.email);
+    const result = await otpService.verifyOtp(email, req.body.otp);
+
+    if (req.session) {
+      req.session.verifiedEmail = result.email;
+      req.session.pendingOtpEmail = result.email;
+    }
+
+    await auditService.recordAudit({
+      action: 'auth.otp.verified',
+      targetType: 'EmailOtp',
+      ip: req.ip,
+    });
+
+    return res.status(200).json({
+      data: {
+        verified: true,
+        email: result.email,
+      },
+      meta: { requestId: req.id },
+    });
+  }
+
+  async function changeRegistrationEmail(req, res) {
+    const prevEmail =
+      (req.session && (req.session.pendingOtpEmail || req.session.verifiedEmail)) ||
+      (req.body && req.body.email);
+    if (prevEmail) {
+      await otpService.clearOtp(prevEmail).catch(() => {});
+    }
+    if (req.session) {
+      delete req.session.pendingOtpEmail;
+      delete req.session.verifiedEmail;
+    }
+    return res.status(200).json({
+      data: { cleared: true },
+      meta: { requestId: req.id },
+    });
   }
 
   async function register(req, res) {
     const { name, email, password, confirmPassword, acceptTerms } = req.body;
+    const normalizedEmail = otpService.normalizeEmail(email);
+    const emailRequired = emailService.isConfigured();
+    let isEmailVerified = !emailRequired;
+
+    if (emailRequired) {
+      const consumed = await otpService.consumeVerifiedEmail(normalizedEmail);
+      const sessionMatched =
+        !req.session ||
+        !req.session.verifiedEmail ||
+        req.session.verifiedEmail === normalizedEmail;
+      if (!consumed || !sessionMatched) {
+        throw new AppError(
+          'EMAIL_NOT_VERIFIED',
+          403,
+          'Please verify your email address with the 6-digit code first.'
+        );
+      }
+      isEmailVerified = true;
+    }
 
     const user = await authService.registerUser({
       name,
-      email,
+      email: normalizedEmail,
       password,
       confirmPassword,
       acceptTerms,
+      isEmailVerified,
     });
+
+    if (req.session) {
+      delete req.session.pendingOtpEmail;
+      delete req.session.verifiedEmail;
+    }
 
     const csrfToken = await establishSession(req, user);
 
-    let verificationEmailSent = false;
-    if (emailService.isConfigured()) {
+    if (emailRequired && user.isEmailVerified) {
       try {
-        const result = await sendVerificationEmailForUser(user.id);
-        verificationEmailSent = Boolean(result.sent);
+        const tpl = emailTemplates.buildWelcomeEmail({
+          name: user.name,
+          dashboardUrl: `${baseUrl}/`,
+        });
+        await emailService.sendEmail({
+          to: user.email,
+          subject: tpl.subject,
+          html: tpl.html,
+          text: tpl.text,
+        });
       } catch {
-        verificationEmailSent = false;
+        // Welcome email failure must not block registration
       }
     }
 
@@ -114,7 +235,7 @@ function createAuthController(options = {}) {
       targetType: 'Admin',
       targetId: user.id,
       ip: req.ip,
-      meta: { role: user.role, verificationEmailSent },
+      meta: { role: user.role, isEmailVerified: user.isEmailVerified },
     });
 
     return res.status(201).json({
@@ -122,7 +243,6 @@ function createAuthController(options = {}) {
         user,
         admin: user,
         csrfToken,
-        verificationEmailSent,
         redirectTo: '/?welcome=1',
       },
       meta: {
@@ -140,25 +260,84 @@ function createAuthController(options = {}) {
       );
     }
 
-    const result = await sendVerificationEmailForUser(req.adminId);
+    const user = await authService.getAdminById(req.adminId);
+    if (user.isEmailVerified) {
+      return res.status(200).json({
+        data: { sent: false, alreadyVerified: true },
+        meta: { requestId: req.id },
+      });
+    }
+
+    const issued = await otpService.issueOtp(user.email);
+    const tpl = emailTemplates.buildOtpVerificationEmail({
+      otp: issued.otp,
+      expiresMinutes: Math.round(issued.expiresInSeconds / 60),
+    });
+
+    try {
+      await emailService.sendEmail({
+        to: issued.email,
+        subject: tpl.subject,
+        html: tpl.html,
+        text: tpl.text,
+      });
+    } catch (err) {
+      await otpService.clearOtp(issued.email);
+      throw err;
+    }
 
     await auditService.recordAudit({
       actorId: req.adminId,
-      action: 'auth.verify_email.resend',
+      action: 'auth.verify_email.resend_otp',
       targetType: 'Admin',
       targetId: String(req.adminId),
       ip: req.ip,
-      meta: { sent: Boolean(result.sent) },
     });
 
     return res.status(200).json({
       data: {
-        sent: Boolean(result.sent),
-        alreadyVerified: Boolean(result.alreadyVerified),
+        sent: true,
+        alreadyVerified: false,
+        maskedEmail: issued.maskedEmail,
+        cooldownSeconds: issued.cooldownSeconds,
       },
       meta: {
         requestId: req.id,
       },
+    });
+  }
+
+  async function confirmVerificationOtp(req, res) {
+    const user = await authService.getAdminById(req.adminId);
+    if (user.isEmailVerified) {
+      return res.status(200).json({
+        data: { verified: true, user },
+        meta: { requestId: req.id },
+      });
+    }
+
+    await otpService.verifyOtp(user.email, req.body.otp);
+    await otpService.consumeVerifiedEmail(user.email);
+    const updatedUser = await authService.markEmailVerifiedByEmail(user.email);
+
+    if (req.session) {
+      req.session.isEmailVerified = true;
+    }
+
+    await auditService.recordAudit({
+      actorId: req.adminId,
+      action: 'auth.verify_email.confirmed_otp',
+      targetType: 'Admin',
+      targetId: String(req.adminId),
+      ip: req.ip,
+    });
+
+    return res.status(200).json({
+      data: {
+        verified: true,
+        user: updatedUser,
+      },
+      meta: { requestId: req.id },
     });
   }
 
@@ -417,8 +596,12 @@ function createAuthController(options = {}) {
 
   return {
     getCsrf,
+    requestRegistrationOtp,
+    verifyRegistrationOtp,
+    changeRegistrationEmail,
     register,
     resendVerification,
+    confirmVerificationOtp,
     forgotPassword,
     resetPassword,
     login,

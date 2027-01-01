@@ -14,8 +14,12 @@ Lists: `page` (1), `limit` (20, max 100), allow-listed `sort`. Common: 400 VALID
 | Endpoint | Body | Success | Errors |
 |---|---|---|---|
 | GET /api/v1/auth/csrf | | 200 `{csrfToken}` | |
-| POST /api/v1/auth/register | `{name,email,password,confirmPassword,acceptTerms}` | 201 `{user,admin,csrfToken,verificationEmailSent,redirectTo}` | 400, 403, 409 DUPLICATE_ACCOUNT |
-| POST /api/v1/auth/verify-email/resend | | 200 `{sent,alreadyVerified}` | 401, 403, 429, 503 EMAIL_UNAVAILABLE |
+| POST /api/v1/auth/otp/request | `{email}` | 200 `{maskedEmail,expiresInSeconds,cooldownSeconds,message}` | 400, 403, 429 OTP_COOLDOWN, 502, 503 EMAIL_UNAVAILABLE |
+| POST /api/v1/auth/otp/verify | `{email,otp}` | 200 `{verified:true,email}` | 400 INVALID_OTP/OTP_EXPIRED, 403, 429 OTP_MAX_ATTEMPTS |
+| POST /api/v1/auth/otp/change-email | `{email?}` | 200 `{cleared:true}` | 403 |
+| POST /api/v1/auth/register | `{name,email,password,confirmPassword,acceptTerms}` | 201 `{user,admin,csrfToken,redirectTo}` | 400, 403 EMAIL_NOT_VERIFIED, 409 DUPLICATE_ACCOUNT |
+| POST /api/v1/auth/verify-email/resend | | 200 `{sent,alreadyVerified,maskedEmail,cooldownSeconds}` | 401, 403, 429 OTP_COOLDOWN, 503 EMAIL_UNAVAILABLE |
+| POST /api/v1/auth/verify-email/confirm | `{otp}` | 200 `{verified:true,user}` | 400 INVALID_OTP, 401, 403, 429 |
 | POST /api/v1/auth/forgot-password | `{email}` | 200 `{message}` (generic) | 400, 403, 429, 503 EMAIL_UNAVAILABLE |
 | POST /api/v1/auth/reset-password | `{token,newPassword,confirmPassword}` | 200 `{message}` | 400 INVALID_TOKEN, 403, 429 |
 | POST /api/v1/auth/login | `{email,password,rememberMe?,next?}` | 200 `{admin,user,csrfToken,redirectTo}` | 401 INVALID_CREDENTIALS, 423 |

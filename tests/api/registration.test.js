@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const request = require('supertest');
 const { createApp } = require('../../src/app');
+const { createEmailService } = require('../../src/services/emailService');
 const Admin = require('../../src/models/Admin');
 const Document = require('../../src/models/Document');
 const DocumentChunk = require('../../src/models/DocumentChunk');
@@ -22,6 +23,7 @@ test('registration, validation, concurrent duplicate prevention, profile update,
 
   const app = createApp({
     auth: {
+      emailService: createEmailService({ config: { EMAIL_PROVIDER: 'disabled' } }),
       loginRateLimiter: (_req, _res, next) => next(),
     },
   });

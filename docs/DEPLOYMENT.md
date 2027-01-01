@@ -8,6 +8,8 @@
 5. Open `http://localhost:3000` (localhost counts as secure for the microphone; other hosts need HTTPS).
 
 ## Production
+- **Vercel (Web App):** [api/index.js](../api/index.js) and [vercel.json](../vercel.json) wrap the Express app for serverless execution with cached MongoDB connection reuse (`src/config/db.js`), persistent `connect-mongo` sessions, and MongoDB-backed OTP state (`EmailOtp`). Set `NODE_ENV=production`, `APP_BASE_URL`, `MONGODB_URI`, `SESSION_SECRET`, `EMAIL_PROVIDER=brevo`, `SMTP_*`, `LIVEKIT_*`, `GEMINI_*`, and `INTERNAL_API_TOKEN` in Vercel environment settings.
+- **LiveKit Agent Worker:** Must run as an always-on process (VM, systemd, or container) since serverless functions cannot hold persistent WebRTC/WebSocket agent worker connections.
 - **LiveKit Cloud** (recommended): no media ports to manage.
 - Web and agent on one small VM or two services; Caddy/Nginx for HTTPS; block `/internal` from the internet.
 - systemd or PM2, one unit each; agent run with the production start command in current LiveKit docs; allow drain on shutdown.

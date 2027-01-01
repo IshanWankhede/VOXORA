@@ -1,12 +1,87 @@
-<section class="auth-panel" aria-labelledby="register-heading">
+<%
+  const hasEmailSmtp = typeof emailConfigured !== 'undefined' && emailConfigured;
+  const hasVerified = typeof verifiedEmail === 'string' && verifiedEmail.length > 0;
+  const hasPending = typeof pendingEmail === 'string' && pendingEmail.length > 0;
+  const initialStep = !hasEmailSmtp ? 'details' : hasVerified ? 'details' : hasPending ? 'otp' : 'email';
+%>
+<section
+  class="auth-panel"
+  aria-labelledby="register-heading"
+  data-email-configured="<%= hasEmailSmtp ? 'true' : 'false' %>"
+  data-initial-step="<%= initialStep %>"
+  data-pending-email="<%= typeof pendingEmail === 'string' ? pendingEmail : '' %>"
+  data-verified-email="<%= typeof verifiedEmail === 'string' ? verifiedEmail : '' %>"
+>
   <div class="auth-panel-header">
-    <h2 id="register-heading" class="auth-panel-title">Sign Up Account</h2>
-    <p class="auth-panel-subtitle">Enter your personal data to create your account.</p>
+    <h2 id="register-heading" class="auth-panel-title">
+      <%= initialStep === 'otp' ? 'Check your inbox' : 'Sign Up Account' %>
+    </h2>
+    <p id="register-subtitle" class="auth-panel-subtitle">
+      <% if (initialStep === 'otp') { %>
+        We've sent a verification code to <%= maskedPendingEmail %>.
+      <% } else if (hasEmailSmtp) { %>
+        Verify your email with a 6-digit code to create your VOXORA account.
+      <% } else { %>
+        Enter your personal data to create your account.
+      <% } %>
+    </p>
   </div>
 
-  <form id="register-form" class="stack-md" action="/api/v1/auth/register" method="post" novalidate>
+  <input type="hidden" id="register-csrf" value="<%= csrfToken %>" />
+  <p id="register-error" class="notice notice-danger" role="alert" hidden></p>
+  <p id="register-status" class="notice" role="status" hidden></p>
+
+  <!-- Step 1: Enter email & request 6-digit OTP -->
+  <form id="otp-request-form" class="stack-md" novalidate <%= initialStep === 'email' ? '' : 'hidden' %>>
+    <div class="form-field">
+      <label class="form-label" for="otp-email">Email</label>
+      <input
+        id="otp-email"
+        name="email"
+        type="email"
+        class="form-control"
+        autocomplete="email"
+        placeholder="eg. johnfrans@gmail.com"
+        maxlength="254"
+        value="<%= typeof pendingEmail === 'string' ? pendingEmail : '' %>"
+        required
+      />
+    </div>
+    <button id="otp-send-btn" type="submit" class="btn btn-primary btn-full">Send verification code</button>
+  </form>
+
+  <!-- Step 2: Enter 6-digit OTP -->
+  <form id="otp-verify-form" class="stack-md" novalidate <%= initialStep === 'otp' ? '' : 'hidden' %>>
+    <div class="form-field">
+      <label class="form-label" for="otp-digit-1">6-digit verification code</label>
+      <div class="otp-grid" role="group" aria-label="6-digit verification code">
+        <input id="otp-digit-1" class="otp-box" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="one-time-code" aria-label="Digit 1" />
+        <input id="otp-digit-2" class="otp-box" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="Digit 2" />
+        <input id="otp-digit-3" class="otp-box" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="Digit 3" />
+        <input id="otp-digit-4" class="otp-box" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="Digit 4" />
+        <input id="otp-digit-5" class="otp-box" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="Digit 5" />
+        <input id="otp-digit-6" class="otp-box" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="Digit 6" />
+      </div>
+    </div>
+
+    <button id="otp-verify-btn" type="submit" class="btn btn-primary btn-full">Verify email</button>
+
+    <div class="otp-meta-row">
+      <button id="otp-resend-btn" type="button" class="otp-link-btn">Resend code</button>
+      <span id="otp-countdown" class="mono"></span>
+      <button id="otp-change-email-btn" type="button" class="otp-link-btn">Change email</button>
+    </div>
+  </form>
+
+  <!-- Step 3: Complete registration -->
+  <form id="register-form" class="stack-md" action="/api/v1/auth/register" method="post" novalidate <%= initialStep === 'details' ? '' : 'hidden' %>>
     <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
-    <p id="register-error" class="notice notice-danger" role="alert" hidden></p>
+    <% if (hasEmailSmtp) { %>
+      <div class="otp-verified-pill">
+        <span>Verified: <strong id="verified-email-label"><%= typeof verifiedEmail === 'string' ? verifiedEmail : '' %></strong></span>
+        <button id="register-change-email-btn" type="button" class="otp-link-btn">Change</button>
+      </div>
+    <% } %>
     <div class="form-field">
       <label class="form-label" for="register-name">Full Name</label>
       <input
@@ -20,7 +95,7 @@
         required
       />
     </div>
-    <div class="form-field">
+    <div class="form-field" <%= hasEmailSmtp ? 'hidden' : '' %>>
       <label class="form-label" for="register-email">Email</label>
       <input
         id="register-email"
@@ -30,6 +105,7 @@
         autocomplete="email"
         placeholder="eg. johnfrans@gmail.com"
         maxlength="254"
+        value="<%= typeof verifiedEmail === 'string' ? verifiedEmail : '' %>"
         required
       />
     </div>
@@ -85,7 +161,7 @@
       <input id="register-terms" name="acceptTerms" type="checkbox" required />
       <span>I accept the Terms and Conditions and acknowledge document &amp; transcript processing.</span>
     </label>
-    <button id="register-submit" type="submit" class="btn btn-primary btn-full">Sign Up</button>
+    <button id="register-submit" type="submit" class="btn btn-primary btn-full">Create account</button>
   </form>
 
   <div class="auth-footer">
