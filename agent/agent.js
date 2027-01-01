@@ -182,7 +182,32 @@ module.exports = defineAgent({
       lastUserSpeechEndAt: 0,
       turnId: null,
       turnResponseReported: false,
+      telemetrySeq: 0,
     };
+
+    function emitTurnTelemetry(stage, payload = {}) {
+      const turnId = diagMetrics.turnId || 'session';
+      diagMetrics.telemetrySeq += 1;
+      const seq = diagMetrics.telemetrySeq;
+      const data = {
+        turnId,
+        conversationId: sessionId,
+        stage,
+      };
+      for (const [k, v] of Object.entries(payload)) {
+        if (v !== undefined && v !== null) {
+          data[k] = v;
+        }
+      }
+      webClient
+        .request('POST', `/internal/v1/sessions/${encodeURIComponent(sessionId)}/events`, {
+          eventId: `${sessionId}:telemetry:${turnId}:${stage}:${seq}`,
+          type: 'turn_telemetry',
+          occurredAt: new Date().toISOString(),
+          data,
+        })
+        .catch(() => {});
+    }
 
     function publishVoiceState(state, extra = {}) {
       if (!ctx.room || !ctx.room.localParticipant) {
@@ -244,6 +269,12 @@ module.exports = defineAgent({
         diagMetrics.turnResponseReported = false;
       } else if (ev.newState === 'listening' && ev.oldState === 'speaking') {
         diagMetrics.lastUserSpeechEndAt = Date.now();
+        emitTurnTelemetry('speech_end', {
+          durationMs:
+            diagMetrics.lastUserSpeechAt > 0
+              ? diagMetrics.lastUserSpeechEndAt - diagMetrics.lastUserSpeechAt
+              : undefined,
+        });
       }
     });
 
@@ -268,28 +299,45 @@ module.exports = defineAgent({
         return;
       }
       const m = ev.metrics;
+      const ttftMs = typeof m.ttftMs === 'number' ? Math.round(m.ttftMs) : undefined;
+      const ttfbMs = typeof m.ttfbMs === 'number' ? Math.round(m.ttfbMs) : undefined;
+      const durationMs = typeof m.durationMs === 'number' ? Math.round(m.durationMs) : undefined;
+      const endOfUtteranceDelayMs =
+        typeof m.endOfUtteranceDelayMs === 'number'
+          ? Math.round(m.endOfUtteranceDelayMs)
+          : undefined;
+      const transcriptionDelayMs =
+        typeof m.transcriptionDelayMs === 'number'
+          ? Math.round(m.transcriptionDelayMs)
+          : undefined;
+      const audioDurationMs =
+        typeof m.audioDurationMs === 'number' ? Math.round(m.audioDurationMs) : undefined;
+
       agentLogger.info(
         {
           jobId,
           sessionId,
           turnId: diagMetrics.turnId,
           metricType: m.type,
-          ttftMs: typeof m.ttftMs === 'number' ? Math.round(m.ttftMs) : undefined,
-          ttfbMs: typeof m.ttfbMs === 'number' ? Math.round(m.ttfbMs) : undefined,
-          durationMs: typeof m.durationMs === 'number' ? Math.round(m.durationMs) : undefined,
-          endOfUtteranceDelayMs:
-            typeof m.endOfUtteranceDelayMs === 'number'
-              ? Math.round(m.endOfUtteranceDelayMs)
-              : undefined,
-          transcriptionDelayMs:
-            typeof m.transcriptionDelayMs === 'number'
-              ? Math.round(m.transcriptionDelayMs)
-              : undefined,
-          audioDurationMs:
-            typeof m.audioDurationMs === 'number' ? Math.round(m.audioDurationMs) : undefined,
+          ttftMs,
+          ttfbMs,
+          durationMs,
+          endOfUtteranceDelayMs,
+          transcriptionDelayMs,
+          audioDurationMs,
         },
         'Voice pipeline metrics'
       );
+
+      if (m.type === 'stt_metrics') {
+        emitTurnTelemetry('stt_final', { durationMs, audioDurationMs });
+      } else if (m.type === 'eou_metrics') {
+        emitTurnTelemetry('eou', { endOfUtteranceDelayMs, transcriptionDelayMs });
+      } else if (m.type === 'llm_metrics') {
+        emitTurnTelemetry('llm', { ttftMs, durationMs });
+      } else if (m.type === 'tts_metrics') {
+        emitTurnTelemetry('tts', { ttfbMs, durationMs, audioDurationMs });
+      }
     });
 
     session.on(voice.AgentSessionEventTypes.AgentStateChanged, (ev) => {
@@ -299,15 +347,17 @@ module.exports = defineAgent({
           !diagMetrics.turnResponseReported
         ) {
           diagMetrics.turnResponseReported = true;
+          const speechEndToSpeakingMs = Date.now() - diagMetrics.lastUserSpeechEndAt;
           agentLogger.info(
             {
               jobId,
               sessionId,
               turnId: diagMetrics.turnId,
-              speechEndToSpeakingMs: Date.now() - diagMetrics.lastUserSpeechEndAt,
+              speechEndToSpeakingMs,
             },
             'Turn speech-end-to-speaking latency'
           );
+          emitTurnTelemetry('first_audio_speaking', { speechEndToSpeakingMs });
         }
         if (!firstAudioReported) {
           firstAudioReported = true;
@@ -363,6 +413,9 @@ module.exports = defineAgent({
       if (item.role === 'assistant' && item.interrupted) {
         diagMetrics.acceptedInterruptions += 1;
         publishVoiceState('interrupted');
+        const bargeInCancelMs =
+          diagMetrics.lastUserSpeechAt > 0 ? Date.now() - diagMetrics.lastUserSpeechAt : undefined;
+        emitTurnTelemetry('barge_in', { bargeInCancelMs, interrupted: true });
         if (isDevDiagnostics) {
           logger.debug(
             {
@@ -370,14 +423,21 @@ module.exports = defineAgent({
               sessionId,
               acceptedInterruptions: diagMetrics.acceptedInterruptions,
               falseInterruptions: diagMetrics.falseInterruptions,
-              stopLatencyMs:
-                diagMetrics.lastUserSpeechAt > 0
-                  ? Date.now() - diagMetrics.lastUserSpeechAt
-                  : undefined,
+              stopLatencyMs: bargeInCancelMs,
             },
             'Voice diagnostics: accepted user interruption'
           );
         }
+      }
+      if (item.role === 'assistant') {
+        emitTurnTelemetry('turn_complete', {
+          durationMs:
+            diagMetrics.lastUserSpeechEndAt > 0
+              ? Date.now() - diagMetrics.lastUserSpeechEndAt
+              : undefined,
+          interrupted: Boolean(item.interrupted),
+          language: controller.getState().currentLanguage,
+        });
       }
       if (item.role === 'assistant' && lastSources.length > 0) {
         msg.grounded = true;
@@ -472,6 +532,9 @@ module.exports = defineAgent({
               },
               onUnavailable: () => {
                 lastSources = [];
+              },
+              onTelemetry: (ragStats) => {
+                emitTurnTelemetry('rag_search', ragStats);
               },
             }),
             end_session: createEndSessionTool({

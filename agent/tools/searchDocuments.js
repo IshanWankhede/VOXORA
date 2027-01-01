@@ -38,6 +38,7 @@ function createSearchDocumentsTool({
   webClient,
   onSources,
   onUnavailable,
+  onTelemetry,
   timeoutMs = SEARCH_TIMEOUT_MS,
 }) {
   return llm.tool({
@@ -62,7 +63,10 @@ function createSearchDocumentsTool({
         const ragMs = Date.now() - t0;
         const data = res && res.data;
         if (!data || !data.found || !Array.isArray(data.results) || data.results.length === 0) {
-          logger.info({ sessionId, ragMs, found: false, resultCount: 0 }, 'RAG search completed');
+          getAgentLogger().info({ sessionId, ragMs, found: false, resultCount: 0 }, 'RAG search completed');
+          if (typeof onTelemetry === 'function') {
+            onTelemetry({ durationMs: ragMs, found: false, resultCount: 0 });
+          }
           if (typeof onSources === 'function') {
             onSources([]);
           }
@@ -87,6 +91,10 @@ function createSearchDocumentsTool({
           'RAG search completed'
         );
 
+        if (typeof onTelemetry === 'function') {
+          onTelemetry({ durationMs: ragMs, found: true, resultCount: sources.length });
+        }
+
         if (typeof onSources === 'function') {
           onSources(sources);
         }
@@ -103,6 +111,9 @@ function createSearchDocumentsTool({
           { sessionId, ragMs, errCode: err && err.code ? err.code : 'SEARCH_ERROR' },
           'RAG search failed'
         );
+        if (typeof onTelemetry === 'function') {
+          onTelemetry({ durationMs: ragMs, found: false, resultCount: 0 });
+        }
         if (typeof onUnavailable === 'function') {
           onUnavailable();
         }

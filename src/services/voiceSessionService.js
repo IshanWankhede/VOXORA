@@ -13,6 +13,7 @@ const sessionState = require('./sessionState');
 const { invalidateUserAnalytics } = require('./cacheService');
 const { env } = require('../config/env');
 const AppError = require('../utils/AppError');
+const logger = require('../utils/logger');
 
 const SEARCH_TIMEOUT_MS = 3000;
 
@@ -394,7 +395,7 @@ function createVoiceSessionService(options = {}) {
       throw new AppError('NOT_FOUND', 404, 'Session not found');
     }
 
-    await recordEvent({
+    const { duplicate } = await recordEvent({
       voiceSessionId: session._id,
       eventId,
       source: 'agent',
@@ -402,6 +403,29 @@ function createVoiceSessionService(options = {}) {
       data,
       occurredAt,
     });
+
+    if (type === 'turn_telemetry' && !duplicate && data) {
+      logger.info(
+        {
+          sessionId,
+          userId: String(session.userId),
+          eventId,
+          turnId: data.turnId,
+          stage: data.stage,
+          durationMs: data.durationMs,
+          ttftMs: data.ttftMs,
+          ttfbMs: data.ttfbMs,
+          endOfUtteranceDelayMs: data.endOfUtteranceDelayMs,
+          transcriptionDelayMs: data.transcriptionDelayMs,
+          speechEndToSpeakingMs: data.speechEndToSpeakingMs,
+          bargeInCancelMs: data.bargeInCancelMs,
+          found: data.found,
+          resultCount: data.resultCount,
+          interrupted: data.interrupted,
+        },
+        'Voice turn telemetry'
+      );
+    }
 
     if (type === 'language_changed' && data && ['en-IN', 'hi-IN', 'mr-IN'].includes(data.language)) {
       await VoiceSession.updateOne(

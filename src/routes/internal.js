@@ -51,12 +51,66 @@ const messagesSchema = z.object({
     .max(50),
 });
 
-const eventSchema = z.object({
-  eventId: z.string().min(1).max(200),
-  type: z.enum(['language_changed', 'first_audio', 'error', 'ended']),
-  occurredAt: z.string().optional(),
-  data: z.record(z.string(), z.unknown()).optional(),
-});
+const nonNegMs = z.number().finite().min(0).max(600_000).optional();
+
+const turnTelemetryDataSchema = z
+  .object({
+    turnId: z.string().min(1).max(64),
+    conversationId: z.string().min(1).max(128).optional(),
+    stage: z.enum([
+      'speech_end',
+      'stt_final',
+      'eou',
+      'rag_search',
+      'llm',
+      'tts',
+      'first_audio_speaking',
+      'turn_complete',
+      'barge_in',
+    ]),
+    durationMs: nonNegMs,
+    ttftMs: nonNegMs,
+    ttfbMs: nonNegMs,
+    endOfUtteranceDelayMs: nonNegMs,
+    transcriptionDelayMs: nonNegMs,
+    audioDurationMs: nonNegMs,
+    speechEndToSpeakingMs: nonNegMs,
+    bargeInCancelMs: nonNegMs,
+    found: z.boolean().optional(),
+    resultCount: z.number().int().min(0).max(50).optional(),
+    interrupted: z.boolean().optional(),
+    language: z.enum(['en-IN', 'hi-IN', 'mr-IN']).optional(),
+  })
+  .strict();
+
+const eventSchema = z
+  .object({
+    eventId: z.string().min(1).max(200),
+    type: z.enum(['language_changed', 'first_audio', 'error', 'ended', 'turn_telemetry']),
+    occurredAt: z.string().max(64).optional(),
+    data: z.record(z.string(), z.unknown()).optional(),
+  })
+  .superRefine((val, ctx) => {
+    if (val.data !== undefined && JSON.stringify(val.data).length > 4096) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['data'],
+        message: 'Event data payload exceeds 4096 bytes',
+      });
+      return;
+    }
+    if (val.type === 'turn_telemetry') {
+      const parsed = turnTelemetryDataSchema.safeParse(val.data || {});
+      if (!parsed.success) {
+        for (const issue of parsed.error.issues) {
+          ctx.addIssue({
+            ...issue,
+            path: ['data', ...issue.path],
+          });
+        }
+      }
+    }
+  });
 
 function createInternalRouter(options = {}) {
   const router = express.Router();

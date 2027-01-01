@@ -23,7 +23,9 @@ const User = require('../../src/models/User');
 const Document = require('../../src/models/Document');
 const DocumentChunk = require('../../src/models/DocumentChunk');
 const VoiceSession = require('../../src/models/VoiceSession');
+const SessionEvent = require('../../src/models/SessionEvent');
 const ConversationMessage = require('../../src/models/ConversationMessage');
+const { buildTurnTelemetryReport } = require('../../src/utils/telemetrySummary');
 const authService = require('../../src/services/authService');
 const { createEmbedder } = require('../../src/adapters/embedding');
 const logger = require('../../src/utils/logger');
@@ -156,6 +158,10 @@ test(
       agentProc.kill('SIGTERM');
       await new Promise((resolve) => server.close(resolve));
       await fs.rm(wavPath, { force: true }).catch(() => {});
+      const userSessions = await VoiceSession.find({ userId: testUser.id }).select('_id').lean().catch(() => []);
+      if (userSessions.length > 0) {
+        await SessionEvent.deleteMany({ voiceSessionId: { $in: userSessions.map((s) => s._id) } }).catch(() => {});
+      }
       await ConversationMessage.deleteMany({ userId: testUser.id }).catch(() => {});
       await VoiceSession.deleteMany({ userId: testUser.id }).catch(() => {});
       await DocumentChunk.deleteMany({ documentId: doc._id }).catch(() => {});
@@ -244,9 +250,14 @@ test(
     timings.cleanupMs = Date.now() - tEndStart;
 
     const finalSession = await VoiceSession.findOne({ userId: testUser.id }).lean();
+    const sessionEvents = finalSession
+      ? await SessionEvent.find({ voiceSessionId: finalSession._id }).sort({ occurredAt: 1 }).lean()
+      : [];
+    const telemetryReport = buildTurnTelemetryReport(sessionEvents);
     logger.info(
       {
         timings,
+        telemetry: telemetryReport,
         messages: messages.map((m) => ({
           seq: m.seq,
           role: m.role,
