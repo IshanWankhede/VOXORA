@@ -54,8 +54,8 @@ Desktop.ini
 .idea/
 
 # Internal AI Coding-Agent Prompts (keep local, never publish to GitHub)
-prompts/
-prompt/
+/prompts/
+/prompt/
 PROMPTS.md
 PROMPT.md
 prompts.md
