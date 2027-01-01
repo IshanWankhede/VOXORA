@@ -1,127 +1,131 @@
-# Architecture
+# VOXORA Architecture
 
-Two runtime services plus managed dependencies.
+VOXORA is a two-process Node.js application that separates HTTP/data orchestration from real-time WebRTC media processing.
 
-| Service | Responsibilities | Never |
-|---|---|---|
-| **A: Express web** | auth, dashboard, uploads, ingestion worker, MongoDB, retrieval API, voice session authorization, LiveKit tokens, history, transcripts | handles audio |
-| **B: LiveKit agent** | joins rooms, STT, language policy, conversation, retrieval calls, LLM, TTS, barge-in, session events | touches MongoDB, or trusts document IDs from the browser |
+## 1. High-Level System Architecture
 
-## System context
-```mermaid
-flowchart LR
-  U[User browser] -->|HTTPS| W[Express web]
-  U <-->|WSS signaling + WebRTC media| L[LiveKit server]
-  A[AI agent] <-->|WebSocket + WebRTC| L
-  A -->|HTTP internal API| W
-  W --> DB[(MongoDB)]
-  W -->|HTTPS| G[Gemini]
-  A -->|HTTPS| G
-  A -->|HTTPS/WSS| S[Sarvam]
-  W -->|HTTPS server API| L
-```
-Audio flows browser ⇄ LiveKit ⇄ agent. It never passes through Express.
-
-## Components
 ```mermaid
 flowchart TB
-  subgraph Browser
-    UI[EJS pages + GSAP/Lenis + Three.js character + voice.js] --> LC[livekit-client]
-  end
-  subgraph Web
-    R[routes] --> C[controllers] --> S[services]
-    S --> M[models]
-    S --> AD[adapters: llm, embedding, vector, storage, livekit]
-    IW[ingestion worker] --> S
-    CL[session cleanup job] --> S
-  end
-  subgraph Agent
-    SS[AgentSession] --> P[VAD, STT, LLM, TTS]
-    SS --> T[search_documents, end_session]
-    SS --> SH[shared: language, conversation, prompts]
-  end
+    subgraph Client["User Browser (EJS + Vanilla JS)"]
+        UI["Dashboard / Documents / History / Settings"]
+        VoiceUI["Voice UI + Three.js 3D Character + livekit-client"]
+        AuthClient["auth-client.js (401 Single-Flight Refresh)"]
+    end
+
+    subgraph Web["Express Web Server (src/app.js · api/index.js)"]
+        AuthMW["JWT & CSRF Middleware"]
+        API["REST API (/api/v1/*) & Pages"]
+        Internal["Internal Agent API (/internal/v1/*)"]
+        Webhooks["LiveKit Webhooks (/webhooks/livekit)"]
+        Ingest["Ingestion Worker (src/jobs/ingestionWorker.js)"]
+    end
+
+    subgraph Data["Managed Data & Storage"]
+        Atlas[("MongoDB Atlas (voxora)")]
+        Redis[("Upstash Redis")]
+        Cloud["Cloudinary (Private Raw Assets)"]
+    end
+
+    subgraph Voice["Real-Time Voice"]
+        LK["LiveKit Server"]
+        Agent["LiveKit Agent Worker (agent/index.js)"]
+    end
+
+    subgraph AI["AI Providers"]
+        Gemini["Google Gemini (Embeddings & LLM)"]
+        Sarvam["Sarvam AI (STT & TTS)"]
+    end
+
+    UI --> AuthClient --> AuthMW --> API
+    VoiceUI <-->|WSS + WebRTC Audio| LK
+    Agent <-->|WebSocket + WebRTC Audio| LK
+    Agent -->|Bearer INTERNAL_API_TOKEN| Internal
+    LK -->|Signed Webhook| Webhooks
+    API --> Atlas
+    API --> Redis
+    API --> Cloud
+    Ingest --> Atlas
+    Ingest --> Cloud
+    Ingest --> Gemini
+    API -->|Query Embedding + $vectorSearch| Gemini
+    API -->|Room & Token API| LK
+    Agent --> Gemini
+    Agent --> Sarvam
 ```
 
-## Communication contract (web ⇄ agent)
-1. Web puts an agent dispatch, with metadata `{"sessionId":"…"}` only, into the user's token.
-2. LiveKit starts an agent job when the room is first created.
-3. Agent calls `GET /internal/v1/sessions/:id` with its service token and receives room name, expected participant identity, language, document names and limits.
-4. Agent verifies the job's room and the joined participant match; otherwise it leaves.
-5. Searches send only `{query}`. Web derives document scope from the stored session.
+---
 
-## Ingestion
-```mermaid
-flowchart LR
-  U[Upload] --> V{validate} --> F[private file] --> Q[queued] --> E[extract] --> N[normalize] --> K[chunk] --> B[embed] --> I[index] --> R[ready]
-  E & B & I --> Z[failed]
-```
+## 2. Frontend / Backend Communication
 
-## Retrieval
+- **Server-Rendered Pages (EJS):** Express renders HTML views (`src/views/pages/*`) protected by `requireAuthPage` or `requireGuestPage`. CSRF tokens are injected into `<meta name="csrf-token">` and hidden form `_csrf` inputs.
+- **API Requests:** Browser scripts use `fetch()` with `credentials: 'same-origin'` and `X-CSRF-Token`.
+- **Automatic Token Refresh:** `public/js/core/auth-client.js` wraps `window.fetch` for `/api/v1/*` endpoints. On a `401` response, it issues a single-flight `POST /api/v1/auth/refresh`, updates the CSRF meta/inputs, and retries the original request once.
+
+---
+
+## 3. Authentication & JWT Lifecycle
+
+VOXORA uses stateless `HttpOnly` JWT access cookies paired with rotating, hashed refresh tokens stored in MongoDB Atlas:
+
+1. **Login / Register:** `POST /api/v1/auth/login` or `POST /api/v1/auth/register` issues:
+   - `voxora.at`: Short-lived `HS256` JWT (`JWT_ACCESS_TTL_SECONDS`, default `900s`).
+   - `voxora.rt`: 48-byte random opaque refresh token (`JWT_REFRESH_TTL_SECONDS`, default `604800s` / 7 days; `30d` with `rememberMe`), stored only as a SHA-256 hash in `refreshtokens`.
+   - `voxora.csrf`: Rotated `HttpOnly` double-submit CSRF cookie.
+2. **Page Refresh Restoration:** If `voxora.at` is missing or expired when loading a protected page, `requireAuthPage` automatically rotates `voxora.rt` server-side and sets fresh cookies before rendering.
+3. **Refresh Rotation & Reuse Detection:** `POST /api/v1/auth/refresh` atomically revokes the presented token, creates a replacement in the same `familyId`, and revokes the entire `familyId` if an already-rotated token is replayed outside the `2000ms` concurrent-request grace window.
+
+See [AUTHENTICATION.md](AUTHENTICATION.md) for the complete authentication specification.
+
+---
+
+## 4. Document Ingestion & RAG Pipeline
+
+1. **Upload (`POST /api/v1/documents`):** Multer writes the upload to a temporary file; `validateUploadedFile` checks extension, magic bytes, PDF structure, and DOCX ZIP-bomb limits; `documentService` computes SHA-256, stores the file in Cloudinary (`private` `raw` asset) or local disk, creates a `Document` (`status: 'queued'`), and invalidates the user's analytics cache in Redis.
+2. **Background Ingestion (`src/jobs/ingestionWorker.js`):** Claims queued jobs with a 5-minute lease, extracts text in a `worker_threads` worker (`src/services/extraction/worker.js`), normalizes Unicode (NFC), chunks text (`1600` target chars, `200` overlap), embeds chunks via `gemini-embedding-2` (`768` dims), writes versioned `DocumentChunk` records, and atomically switches `activeVersion` and `status: 'ready'`.
+3. **Retrieval (`src/services/retrievalService.js`):** Checks Redis retrieval cache, embeds the query (`task: question answering | query: ...`), executes `$vectorSearch` on MongoDB Atlas `chunk_vector_index` pre-filtered by `userId` and `[{ documentId, version: activeVersion }]`, applies `RETRIEVAL_MIN_SCORE` (`0.65`) and `CONTEXT_CHAR_CAP` (`6000`), and returns `S1..Sn` citations.
+
+See [RAG.md](RAG.md) for full details.
+
+---
+
+## 5. Upstash Redis Usage
+
+- **Distributed Rate Limiting:** Atomic Lua `INCR` + `PEXPIRE`/`PTTL` store in `src/middleware/rateLimit.js` protecting login, OTP send/verify, password reset, uploads, AI search, and voice session creation.
+- **User-Isolated Caching:** `src/services/cacheService.js` caches dashboard analytics (`60s` TTL) and version-scoped retrieval results (`120s` TTL) with explicit invalidation on document/session mutations and fail-open error handling.
+
+---
+
+## 6. LiveKit Voice Session Flow
+
 ```mermaid
 sequenceDiagram
-  participant A as Agent
-  participant W as Web
-  participant V as Vector store
-  A->>W: POST /internal/v1/sessions/:id/search {query}
-  W->>W: load userId and documentIds from session
-  W->>V: filtered vector search
-  W-->>A: labelled chunks or found=false
+    participant B as Browser
+    participant W as Express Web Server
+    participant L as LiveKit Server
+    participant A as Agent Worker
+
+    B->>W: POST /api/v1/sessions { documentIds, language }
+    W->>W: Verify ownership & ready status, create VoiceSession (pending)
+    W->>L: Mint room grant + RoomAgentDispatch ({ sessionId })
+    W-->>B: { sessionId, livekitUrl, token }
+    B->>L: Connect WebRTC room
+    L->>A: Dispatch job with metadata { sessionId }
+    A->>W: GET /internal/v1/sessions/:sessionId
+    A->>W: POST /internal/v1/sessions/:sessionId/agent-joined
+    A->>W: POST /internal/v1/sessions/:sessionId/activate
+    B->>L: User speaks
+    A->>W: POST /internal/v1/sessions/:sessionId/search { query }
+    W-->>A: Grounded chunks + citations (S1..Sn)
+    A->>L: Stream TTS audio + lk.transcription
+    A->>W: POST /internal/v1/sessions/:sessionId/messages
+    B->>W: POST /api/v1/sessions/:sessionId/end
+    W->>L: Delete room
 ```
 
-## Session sequence
-```mermaid
-sequenceDiagram
-  participant B as Browser
-  participant W as Web
-  participant L as LiveKit
-  participant A as Agent
-  B->>B: request microphone
-  B->>W: POST /api/v1/sessions
-  W-->>B: 201 session, url, token
-  B->>L: connect (room created)
-  L->>A: dispatch job {sessionId}
-  A->>W: GET context, POST agent-joined
-  A->>L: join, publish audio
-  loop turns
-    B->>L: microphone audio
-    L->>A: audio
-    A->>W: search
-    A->>L: speech + transcription stream
-    L->>B: audio, text, agent state
-    A->>W: POST messages
-  end
-  B->>W: POST end
-  W->>L: delete room
-  A->>W: event ended
-```
+---
 
-## Voice turn
-```mermaid
-flowchart LR
-  M[mic] --> VAD --> STT --> LP[language policy] --> LLM <--> ST[search tool]
-  LLM --> TTS --> OUT[agent track]
-  M -. barge-in stops playback .-> OUT
-```
+## 7. Security Boundaries & Error Handling
 
-## Session status
-```mermaid
-stateDiagram-v2
-  [*] --> pending
-  pending --> active: agent joined and user present
-  pending --> expired: nobody joined in time
-  pending --> failed: agent or setup error
-  pending --> completed: user ended early
-  active --> completed
-  active --> failed
-```
-
-## Error handling
-```mermaid
-flowchart TD
-  E[error] --> W{where}
-  W -->|browser| UI[notice + recovery action]
-  W -->|web| H[error envelope + redacted log]
-  W -->|agent| F{recoverable}
-  F -->|yes| R[bounded retry, spoken apology]
-  F -->|no| X[event failed, leave room]
-```
+- **Ownership:** Every MongoDB query for documents, chunks, sessions, and transcripts filters by `userId`.
+- **Agent Isolation:** The LiveKit agent never receives `userId` or `documentIds` in room metadata—only `sessionId`. Scope is resolved server-side in `voiceSessionService.js`.
+- **Error Envelope:** All API errors pass through `src/middleware/errorHandler.js` and return `{ error: { code, message, details }, meta: { requestId } }` without stack traces or secret leakage.

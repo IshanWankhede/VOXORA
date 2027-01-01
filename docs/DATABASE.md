@@ -1,177 +1,66 @@
-# Database Design
+# Database Architecture
 
-Collections: `admins`, `documents`, `documentchunks`, `voicesessions`, `conversationmessages`, `sessionevents`, `auditlogs`, plus library-managed `sessions` (web login cookies, not voice sessions).
+VOXORA uses **MongoDB Atlas** (database `voxora`) via Mongoose (`9.13.4`) as its primary database and vector store, paired with **Upstash Redis** for ephemeral rate-limiting counters and short-lived caches.
 
-| Entity considered | Decision |
-|---|---|
-| User | `admins` collection; referenced as `userId` everywhere |
-| Document, DocumentChunk, VoiceSession, ConversationMessage | collections |
-| Transcript | not separate: the ordered messages of a session are the transcript |
-| Feedback | not in v1; add when there is a UI that collects it |
+## 1. Entity Relationship Diagram
 
 ```mermaid
 erDiagram
-  ADMIN ||--o{ DOCUMENT : owns
-  DOCUMENT ||--o{ CHUNK : contains
-  ADMIN ||--o{ VOICESESSION : starts
-  VOICESESSION }o--o{ DOCUMENT : reads
-  VOICESESSION ||--o{ MESSAGE : has
-  VOICESESSION ||--o{ EVENT : has
-  ADMIN ||--o{ AUDITLOG : acts
+    User ||--o{ RefreshToken : "has"
+    User ||--o{ Document : "owns"
+    User ||--o{ DocumentChunk : "owns"
+    User ||--o{ VoiceSession : "starts"
+    User ||--o{ ConversationMessage : "participates"
+    Document ||--o{ DocumentChunk : "chunked into"
+    VoiceSession ||--o{ ConversationMessage : "records"
+    VoiceSession ||--o{ SessionEvent : "logs"
 ```
 
-All schemas: `{ timestamps: true, strict: 'throw' }`; `mongoose.set('sanitizeFilter', true)`; wrap intentional operators in `mongoose.trusted()`.
+---
 
-```js
-const { Schema, model } = require('mongoose');
-const opts = { timestamps: true, strict: 'throw' };
-const ref = (name) => ({ type: Schema.Types.ObjectId, ref: name, required: true });
-```
+## 2. Mongoose Models & Collections
 
-## admins
-User & admin login identities. Unique `email`.
-```js
-new Schema({
-  email: { type: String, required: true, unique: true, lowercase: true, trim: true },
-  passwordHash: { type: String, required: true, select: false },
-  name: { type: String, required: true, maxlength: 80 },
-  role: { type: String, enum: ['user', 'admin'], default: 'user' },
-  acceptedTermsAt: Date,
-  active: { type: Boolean, default: true },
-  failedLogins: { type: Number, default: 0 },
-  lockedUntil: Date, lastLoginAt: Date
-}, opts);
-```
-Example: `{"email":"user@example.com","name":"Alice","role":"user","active":true}`
+### `User` (`users`)
+Defined in [src/models/User.js](../src/models/User.js):
+- Fields: `email` (unique, lowercase), `passwordHash` (`select: false`), `name` (max 80), `role` (`'user' | 'admin'`, default `'user'`), `acceptedTermsAt`, `isEmailVerified`, `emailVerifiedAt`, `emailVerificationTokenHash` (`select: false`), `emailVerificationExpires` (`select: false`), `passwordResetTokenHash` (`select: false`), `passwordResetExpires` (`select: false`), `active` (default `true`), `failedLogins`, `lockedUntil`, `lastLoginAt`, `timestamps`.
 
-## documents
-File metadata and processing job.
-```js
-const s = new Schema({
-  userId: ref('Admin'),
-  originalName: { type: String, required: true, maxlength: 200 },
-  storageKey: { type: String, required: true },
-  mimeType: { type: String, required: true, enum: ['application/pdf',
-    'application/vnd.openxmlformats-officedocument.wordprocessingml.document','text/plain'] },
-  sizeBytes: { type: Number, required: true, min: 1 },
-  sha256: { type: String, required: true, match: /^[a-f0-9]{64}$/ },
-  status: { type: String, enum: ['queued','processing','ready','failed','deleting'], default: 'queued' },
-  stage: String, error: { code: String, message: String }, warnings: [String],
-  charCount: { type: Number, default: 0 }, chunkCount: { type: Number, default: 0 },
-  activeVersion: { type: Number, default: 0 },
-  embeddingModel: String, embeddingDims: Number,
-  attempts: { type: Number, default: 0 }, leaseUntil: Date
-}, opts);
-s.index({ userId: 1, sha256: 1 }, { unique: true });
-s.index({ status: 1, leaseUntil: 1 });
-s.index({ userId: 1, createdAt: -1 });
-```
-Example: `{"originalName":"admissions.pdf","status":"ready","activeVersion":1,"chunkCount":42}`
+### `RefreshToken` (`refreshtokens`)
+Defined in [src/models/RefreshToken.js](../src/models/RefreshToken.js):
+- Fields: `userId` (`ref: 'User'`), `tokenHash` (SHA-256 hex, unique), `familyId`, `expiresAt`, `revokedAt`, `replacedByTokenId` (`ref: 'RefreshToken'`), `rememberMe`, `userAgent`, `ip`, `timestamps`.
+- Indexes: `{ tokenHash: 1 }` (unique), `{ userId: 1, revokedAt: 1 }`, `{ familyId: 1 }`, `{ expiresAt: 1 }` (TTL `expireAfterSeconds: 0`).
 
-## documentchunks
-```js
-const s = new Schema({
-  userId: ref('Admin'), documentId: ref('Document'),
-  version: { type: Number, required: true }, index: { type: Number, required: true },
-  text: { type: String, required: true, maxlength: 4000 },
-  page: Number, heading: String, tokenEstimate: Number,
-  embedding: { type: [Number], required: true }
-}, opts);
-s.index({ documentId: 1, version: 1, index: 1 }, { unique: true });
-```
-Vector index `chunk_vector_index`:
-```json
-{"fields":[
- {"type":"vector","path":"embedding","numDimensions":768,"similarity":"cosine"},
- {"type":"filter","path":"userId"},
- {"type":"filter","path":"documentId"},
- {"type":"filter","path":"version"}]}
-```
+### `EmailOtp` (`emailotps`)
+Defined in [src/models/EmailOtp.js](../src/models/EmailOtp.js):
+- Stores hashed 6-digit OTPs (`codeHash`), `purpose` (`'registration' | 'password_reset'`), `attempts`, `resendCount`, `lastSentAt`, `verifiedAt`, `resetGrantHash`, `expiresAt` (TTL index).
 
-## voicesessions
-`sessionId` is a random UUID used in URLs, metadata and the room name.
-```js
-const s = new Schema({
-  sessionId: { type: String, required: true, unique: true },
-  userId: ref('Admin'),
-  roomName: { type: String, required: true, unique: true },
-  participantIdentity: { type: String, required: true },
-  selectedDocumentIds: { type: [{ type: Schema.Types.ObjectId, ref: 'Document' }],
-    validate: v => v.length >= 1 && v.length <= 5 },
-  documentSnapshot: [{ documentId: Schema.Types.ObjectId, name: String, version: Number, _id: false }],
-  status: { type: String, enum: ['pending','active','completed','failed','expired'], default: 'pending' },
-  isOpen: { type: Boolean },            // true while pending/active, unset otherwise
-  language: { type: String, enum: ['auto','en-IN','hi-IN','mr-IN'], default: 'auto' },
-  languagesUsed: [{ type: String, enum: ['en-IN','hi-IN','mr-IN'] }],
-  startedAt: Date, endedAt: Date, duration: Number,   // seconds
-  endReason: { type: String, enum: ['user','agent','idle','max_duration','disconnect','error','expired'] },
-  error: { code: String, message: String },
-  metadata: { agentJobId: String, sttModel: String, ttsModel: String, llmModel: String,
-    avgFirstAudioMs: Number, userTurns: Number },
-  expiresAt: { type: Date, required: true }           // retention
-}, opts);
-s.index({ userId: 1, isOpen: 1 }, { unique: true, partialFilterExpression: { isOpen: true } });
-s.index({ userId: 1, createdAt: -1 });
-s.index({ status: 1, updatedAt: 1 });
-```
-`startedAt` is set on transition to active; `duration` = endedAt − startedAt (0 if never active). Never store API secrets or access tokens.
-Example: `{"sessionId":"7b0c…","roomName":"vs_7b0c…","status":"completed","language":"auto","duration":184,"endReason":"user"}`
+### `Document` (`documents`)
+Defined in [src/models/Document.js](../src/models/Document.js):
+- Fields: `userId` (`ref: 'User'`), `originalName`, `storageKey`, `storageProvider` (`'local' | 'cloudinary'`), `cloudinary` (`publicId`, `assetId`, `resourceType`, `deliveryType`, `format`, `version`), `previewText`, `mimeType`, `sizeBytes`, `sha256`, `status` (`'queued' | 'processing' | 'ready' | 'failed' | 'deleting'`), `stage`, `error`, `warnings`, `charCount`, `chunkCount`, `activeVersion`, `embeddingModel`, `embeddingDims`, `attempts`, `leaseUntil`, `timestamps`.
+- Indexes: `{ userId: 1, sha256: 1 }` (unique), `{ status: 1, leaseUntil: 1 }`, `{ userId: 1, createdAt: -1 }`.
 
-## conversationmessages
-```js
-const s = new Schema({
-  voiceSessionId: ref('VoiceSession'), userId: ref('Admin'),
-  messageId: { type: String, required: true },   // idempotency
-  seq: { type: Number, required: true },
-  role: { type: String, enum: ['user','assistant'], required: true },
-  text: { type: String, required: true, maxlength: 4000 },
-  language: { type: String, enum: ['en-IN','hi-IN','mr-IN'] },
-  interrupted: { type: Boolean, default: false },
-  grounded: Boolean,
-  sources: [{ documentId: Schema.Types.ObjectId, chunkIndex: Number, page: Number, _id: false }],
-  expiresAt: { type: Date, required: true }
-}, opts);
-s.index({ voiceSessionId: 1, messageId: 1 }, { unique: true });
-s.index({ voiceSessionId: 1, seq: 1 });
-s.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
-```
-Example: `{"seq":2,"role":"assistant","text":"अर्ज करण्याची शेवटची तारीख …","language":"mr-IN","grounded":true}`
+### `DocumentChunk` (`documentchunks`)
+Defined in [src/models/DocumentChunk.js](../src/models/DocumentChunk.js):
+- Fields: `userId` (`ref: 'User'`), `documentId` (`ref: 'Document'`), `version`, `index`, `text` (max 4000), `page`, `heading`, `tokenEstimate`, `embedding` (`[Number]`, 768 dims), `timestamps`.
+- Indexes: `{ documentId: 1, version: 1, index: 1 }` (unique), plus Atlas Vector Search index `chunk_vector_index` on `embedding` (`768` dims, `cosine`) with filter fields `userId`, `documentId`, `version`.
 
-## sessionevents
-```js
-const s = new Schema({
-  voiceSessionId: ref('VoiceSession'),
-  eventId: { type: String, required: true },
-  source: { type: String, enum: ['web','agent','livekit'], required: true },
-  type: { type: String, required: true }, data: Schema.Types.Mixed,  // allow-listed keys
-  occurredAt: { type: Date, required: true },
-  expiresAt: { type: Date, required: true }
-}, opts);
-s.index({ source: 1, eventId: 1 }, { unique: true });
-s.index({ voiceSessionId: 1, occurredAt: 1 });
-s.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
-```
-Example: `{"source":"livekit","eventId":"EV_1","type":"participant_joined"}`
+### `VoiceSession` (`voicesessions`)
+Defined in [src/models/VoiceSession.js](../src/models/VoiceSession.js):
+- Fields: `sessionId` (unique), `userId` (`ref: 'User'`), `roomName` (unique), `participantIdentity`, `selectedDocumentIds` (1–5 `Document` refs), `documentSnapshot`, `status` (`'pending' | 'active' | 'completed' | 'failed' | 'expired'`), `isOpen`, `language` (`'auto' | 'en-IN' | 'hi-IN' | 'mr-IN'`), `languagesUsed`, `startedAt`, `endedAt`, `duration`, `endReason`, `error`, `metadata`, `expiresAt`, `timestamps`.
+- Indexes: Partial unique `{ userId: 1, isOpen: 1 }` (`isOpen: true`), `{ userId: 1, createdAt: -1 }`, `{ status: 1, updatedAt: 1 }`.
 
-## auditlogs
-```js
-new Schema({ actorId: Schema.Types.ObjectId, action: { type: String, required: true },
-  targetType: String, targetId: String, ip: String, meta: Schema.Types.Mixed,
-  expiresAt: { type: Date, required: true } }, opts);   // TTL index, 180 days
-```
-Example: `{"action":"voiceSession.create","targetType":"VoiceSession"}`
+### `ConversationMessage` (`conversationmessages`)
+Defined in [src/models/ConversationMessage.js](../src/models/ConversationMessage.js):
+- Fields: `voiceSessionId` (`ref: 'VoiceSession'`), `userId` (`ref: 'User'`), `messageId`, `seq`, `role` (`'user' | 'assistant'`), `text`, `language`, `interrupted`, `grounded`, `sources` (`documentId`, `chunkIndex`, `page`), `expiresAt` (TTL index), `timestamps`.
 
-## Lifecycle and retention
-| Data | Rule |
+### `SessionEvent` (`sessionevents`) & `AuditLog` (`auditlogs`)
+- `SessionEvent` ([src/models/SessionEvent.js](../src/models/SessionEvent.js)): Idempotent lifecycle events (`voiceSessionId` + `eventId` unique index) with TTL cleanup.
+- `AuditLog` ([src/models/AuditLog.js](../src/models/AuditLog.js)): Security and auth audit events (`actorId`, `action`, `targetType`, `targetId`, `ip`, `meta`, `expiresAt` TTL index).
+
+---
+
+## 3. MongoDB vs Upstash Redis Responsibilities
+
+| Responsibility | Store |
 |---|---|
-| Messages, sessions, events | TRANSCRIPT_RETENTION_DAYS (30); sessions removed by cleanup job together with their messages |
-| Pending sessions | expired after 120 s |
-| Active sessions past max duration + 60 s | closed by cleanup job |
-| Session delete | messages, events, then session; only when not open |
-| Document delete | 409 if in an open session; chunks, file, record. History keeps `documentSnapshot` names |
-| Reprocess | write version n+1, switch, delete old; 409 if in an open session |
-
-Embedded: document snapshot (bounded). Referenced: messages and events (unbounded).
-
-## Migration from the previous design
-No data exists, so no migration script is needed. Removed: `calls`, `consentrecords`, all phone fields, dialing fields. `transcriptsegments` → `conversationmessages`; `callevents` → `sessionevents`; `ownerId` → `userId`.
+| Users, roles, hashed refresh tokens, OTPs, documents, vector chunks, voice sessions, transcripts, audit logs | **MongoDB Atlas** |
+| Distributed rate-limit counters (atomic Lua) & short-lived analytics/retrieval caches | **Upstash Redis** |

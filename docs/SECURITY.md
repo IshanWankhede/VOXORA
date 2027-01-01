@@ -1,39 +1,18 @@
-# Security
+# Security Controls
 
 | Area | Control |
 |---|---|
-| LiveKit secrets | server env only; never in views, JS or logs |
-| Access tokens | short TTL, one room, microphone only, not stored, `no-store` |
-| Identity | server-generated; agent checks it |
-| Room authorization | token only for the owner of an open session |
-| Ownership | every document and session query includes `userId` |
-| Agent context | metadata holds only sessionId; scope loaded server-side |
-| Auth | argon2id, server sessions, CSRF, lockout |
-| Rate limits | login 10/15 min, upload 20/h, session create 10/h, token 30/h |
-| Cost/abuse | one open session, max duration, idle timeout |
-| Uploads | size, signature, zip-bomb limit, random name, parser timeout |
-| Input | zod schemas, sanitizeFilter |
-| XSS | escaped EJS, `textContent` for transcripts, CSP |
-| Headers | `Permissions-Policy: microphone=(self)` |
-| Microphone | requested only on user action; indicator; tracks stopped at end |
-| Prompt injection | documents and speech are data; two tools only |
-| Transcripts | owner only, TTL, deletable; notice before start |
-| Logs | redact cookies, authorization, tokens, message text |
-| Third parties | audio/text goes to LiveKit, Sarvam, Gemini; use non-sensitive documents on free tiers and check terms |
+| Authentication | Argon2id password hashing, short-lived `HttpOnly` JWT access cookies (`voxora.at`), SHA-256 hashed rotating refresh tokens (`voxora.rt`) in MongoDB Atlas |
+| Token Theft / Replay | Refresh rotation + `familyId` reuse detection (`401 TOKEN_REUSE` revokes entire family); explicit revocation on logout, password change, and password reset |
+| CSRF | Double-submit `HttpOnly` `voxora.csrf` cookie verified with `crypto.timingSafeEqual` against `X-CSRF-Token` / `_csrf` |
+| Role Isolation | Unified `users` collection; public registration hardcodes `role: 'user'`; admin bootstrap via CLI only (`npm run create-admin`); `requireRole('admin')` for admin routes |
+| Rate Limiting | Upstash Redis distributed atomic Lua limiters: login (`10/15m`), OTP email (`5/15m`), OTP verify (`10/15m`), upload (`20/1h`), AI search (`30/15m`), session create (`10/1h`), token (`30/1h`) |
+| Data Ownership | Every document, chunk, voice session, and transcript query filters by `userId`; Atlas `$vectorSearch` pre-filters `userId`, `documentId`, and `activeVersion` |
+| LiveKit & Agent | LiveKit room tokens are short-lived, single-room, microphone-only, never stored; agent metadata contains only `sessionId` |
+| Uploads | Extension, magic-byte signature, PDF structure, DOCX ZIP-bomb bounds, random storage keys, worker-thread extraction timeouts |
+| Headers & XSS | Helmet CSP, `Permissions-Policy: microphone=(self)`, escaped EJS, `textContent` for transcripts, Pino log redaction for tokens/passwords/cookies |
 
-Audio is not recorded by the application.
-
-## Secret rotation
-Session secret supports old and new. Rotate internal token on both services together, provider keys on exposure.
-
-## Threat model
-| Threat | Mitigation | Residual |
-|---|---|---|
-| Token theft | TTL, single room, HTTPS | usable until expiry |
-| Joining another room | grant bound to room | secret leak |
-| Forged session metadata | server validates session, room, identity | secret leak |
-| Cross-user documents | ownership checks, server-side scope | code bugs: test |
-| Leaked internal token | private route, proxy block | read/write of sessions until rotated |
-| Quota exhaustion | limits above | compromised account |
-| Injected document | framing, minimal tools | wording influence |
-| Malicious file | validation, limits | parser bugs |
+## Secret Rotation
+- Rotate `JWT_ACCESS_SECRET` to invalidate active short-lived access tokens; call `revokeAllUserRefreshTokens` or revoke `refreshtokens` to force re-login.
+- Rotate `INTERNAL_API_TOKEN` on both the web server and LiveKit agent worker together.
+- Rotate `UPSTASH_REDIS_REST_TOKEN`, `CLOUDINARY_API_SECRET`, `GEMINI_API_KEY`, `SARVAM_API_KEY`, and `SMTP_PASS` in their respective provider dashboards and deployment env vars.

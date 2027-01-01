@@ -1,30 +1,33 @@
-# Environment Variables
-Template: [.env.example](../.env.example). Validated at startup; values are never printed.
+# Environment Variables Reference
 
-| Variable | Process | Required when |
-|---|---|---|
-| NODE_ENV, PORT, APP_BASE_URL | web | always (defaults for first two) |
-| MONGODB_URI, SESSION_SECRET | web | always (from phases 03, 04) |
-| JWT_ACCESS_SECRET, JWT_ACCESS_TTL_SECONDS, JWT_REFRESH_TTL_SECONDS | web | `JWT_ACCESS_SECRET` required in production; TTLs default to `900`s and `604800`s |
-| ADMIN_NAME, ADMIN_EMAIL, ADMIN_PASSWORD | cli (`npm run create-admin`) | only when bootstrapping the initial admin account |
-| UPSTASH_REDIS_REST_URL, UPSTASH_REDIS_REST_TOKEN | web | optional; enables Upstash Redis distributed rate limiting and caching |
-| LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET | both | voice (phase 12+) |
-| AGENT_NAME | both | default `VOXORA-agent` (in `src/config/env.js` and `.env.example`) |
-| INTERNAL_API_TOKEN | both | phase 12+ |
-| WEB_INTERNAL_URL | agent | phase 12+ |
-| EMBEDDING_PROVIDER (web), LLM_PROVIDER (both), STT_PROVIDER, TTS_PROVIDER (agent) | | default mock; production refuses mock |
-| GEMINI_API_KEY | both | gemini selected |
-| GEMINI_EMBEDDING_MODEL | web | default gemini-embedding-2 |
-| GEMINI_LLM_MODEL | both | gemini LLM; choose a current Flash/Flash-Lite ID from official docs |
-| SARVAM_API_KEY | agent | sarvam selected |
-| STORAGE_PROVIDER | both | default `local`; set `cloudinary` for persistent cloud document storage |
-| CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET | both | required when `STORAGE_PROVIDER=cloudinary` |
-| CLOUDINARY_FOLDER | web | optional (default `voxora/documents`) |
-| STORAGE_DIR, MAX_UPLOAD_BYTES, MAX_PDF_BYTES, MAX_DOCX_BYTES, MAX_TXT_BYTES, MAX_PDF_PAGES, MAX_EXTRACTED_CHARS, EMBEDDING_DIMS, VECTOR_STORE, RETRIEVAL_MIN_SCORE | web | optional |
-| DEFAULT_LANGUAGE | both | optional |
-| TOKEN_TTL_SECONDS, MAX_SESSION_SECONDS, IDLE_TIMEOUT_SECONDS, TRANSCRIPT_RETENTION_DAYS | web (agent reads limits from context) | optional |
-| EMAIL_PROVIDER | web | default `disabled`; set `brevo` or `smtp` to enable transactional emails |
-| SMTP_HOST, SMTP_PORT, SMTP_SECURE, SMTP_USER, SMTP_PASS | web | required when `EMAIL_PROVIDER` is enabled (Brevo defaults: `smtp-relay.brevo.com`, `587`, `false`) |
-| EMAIL_FROM_NAME, EMAIL_FROM_ADDRESS | web | `EMAIL_FROM_ADDRESS` required when `EMAIL_PROVIDER` is enabled |
+Template: [.env.example](../.env.example). All variables are validated at startup in [src/config/env.js](../src/config/env.js) using Zod; values are never printed in error messages or logs. Every variable below is **server-only** (none are bundled into `public/` frontend JavaScript).
 
-**Removed:** TELEPHONY_MODE, ALLOW_REAL_CALLS, LIVEKIT_SIP_TRUNK_ID, SIP_ALLOWED_NUMBERS, CALL_WINDOW, MAX_CONCURRENT_CALLS, RINGING_TIMEOUT_SECONDS, MAX_CALL_SECONDS, PHONE_ENC_KEY, PHONE_HMAC_KEY, ORG_NAME.
+| Variable | Process | Required | Example / Default | Where to Obtain |
+|---|---|---|---|---|
+| `NODE_ENV` | Both | Optional (`development`) | `development` / `production` | Runtime setting |
+| `PORT` | Web | Optional (`3000`) | `3000` | Runtime setting |
+| `APP_BASE_URL` | Web | Optional (`http://localhost:3000`) | `https://voxora.example.com` | Your web host URL |
+| `LOG_LEVEL` | Both | Optional (`info` / `silent` in test) | `info` | Pino log level |
+| `MONGODB_URI` | Web / CLI | Required in prod & CLI | `mongodb+srv://USER:PASS@voxora-cluster...` | MongoDB Atlas |
+| `JWT_ACCESS_SECRET` | Web | Required in prod (min 16 chars) | 32+ char random secret | `openssl rand -hex 32` |
+| `JWT_ACCESS_TTL_SECONDS` | Web | Optional (`900`) | `900` | Auth policy |
+| `JWT_REFRESH_TTL_SECONDS` | Web | Optional (`604800`) | `604800` | Auth policy |
+| `EMAIL_PROVIDER` | Web | Optional (`disabled`) | `disabled` / `brevo` / `smtp` | Email provider |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE` | Web | When `EMAIL_PROVIDER != disabled` | `smtp-relay.brevo.com`, `587`, `false` | Brevo / SMTP dashboard |
+| `SMTP_USER`, `SMTP_PASS` | Web | When `EMAIL_PROVIDER != disabled` | SMTP credentials | Brevo / SMTP dashboard |
+| `EMAIL_FROM_NAME`, `EMAIL_FROM_ADDRESS` | Web | `EMAIL_FROM_ADDRESS` when email enabled | `VOXORA`, `no-reply@example.com` | Verified sender |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Web | Optional (both required together) | `https://....upstash.io`, token | Upstash Console |
+| `STORAGE_PROVIDER`, `STORAGE_DIR` | Web | Optional (`local`, `./storage`) | `cloudinary` in prod | Storage config |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Web | When `STORAGE_PROVIDER=cloudinary` | Cloudinary credentials | Cloudinary Console |
+| `CLOUDINARY_FOLDER` | Web | Optional (`voxora/documents`) | `voxora/documents` | Cloudinary folder |
+| `EMBEDDING_PROVIDER`, `LLM_PROVIDER`, `STT_PROVIDER`, `TTS_PROVIDER` | Web / Agent | Non-`mock` in prod | `gemini`, `gemini`, `sarvam`, `sarvam` | Provider config |
+| `GEMINI_API_KEY`, `GEMINI_EMBEDDING_MODEL`, `GEMINI_LLM_MODEL` | Web / Agent | When `gemini` selected | Key, `gemini-embedding-2`, Flash model ID | Google AI Studio |
+| `SARVAM_API_KEY` | Agent | When `sarvam` selected | API key | Sarvam AI Console |
+| `VECTOR_STORE`, `EMBEDDING_DIMS`, `RETRIEVAL_MIN_SCORE` | Web | Optional (`memory`, `768`, `0.65`) | `atlas`, `768`, `0.65` | RAG config |
+| `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | Both | Required for voice | `wss://....livekit.cloud`, key, secret | LiveKit Cloud |
+| `AGENT_NAME` | Both | Optional (`voxora-agent`) | `voxora-agent` | LiveKit dispatch |
+| `INTERNAL_API_TOKEN` | Both | Required for agent (min 32 chars) | 64-char hex secret | `openssl rand -hex 32` |
+| `WEB_INTERNAL_URL` | Agent | Optional (`http://localhost:3000`) | `https://voxora.example.com` | Web server URL |
+| `DEFAULT_LANGUAGE`, `TOKEN_TTL_SECONDS`, `MAX_SESSION_SECONDS`, `IDLE_TIMEOUT_SECONDS`, `TRANSCRIPT_RETENTION_DAYS` | Both | Optional (`en-IN`, `600`, `900`, `120`, `30`) | Defaults | Voice limits |
+| `MAX_UPLOAD_BYTES`, `MAX_PDF_BYTES`, `MAX_DOCX_BYTES`, `MAX_TXT_BYTES`, `MAX_PDF_PAGES`, `MAX_EXTRACTED_CHARS` | Web | Optional | `10485760`, `2097152`, `500`, `2000000` | Upload/extraction bounds |
+| `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | CLI | Only for `npm run create-admin` | Name, email, min 12-char password | Admin bootstrap |

@@ -1,28 +1,61 @@
-# Deployment
+# Deployment Guide
 
-## Local
-1. Node 22+, `npm ci`, `cp .env.example .env`.
-2. MongoDB Atlas free cluster, or local MongoDB with `VECTOR_STORE=memory`.
-3. LiveKit: Cloud project, or `livekit-server --dev`.
-4. `npm run admin:create`, `npm run db:indexes`, `npm run dev:web`, `npm run dev:agent`.
-5. Open `http://localhost:3000` (localhost counts as secure for the microphone; other hosts need HTTPS).
+VOXORA deploys as two separate components:
+1. **Web Server** (`api/index.js` on Vercel serverless, or `src/server.js` on a Node.js host).
+2. **LiveKit Agent Worker** (`agent/index.js` on a persistent Node.js host such as Railway, Render, Fly.io, or a Linux VM with `deploy/voxora-agent.service`).
 
-## Production
-- **Vercel (Web App):** [api/index.js](../api/index.js) and [vercel.json](../vercel.json) wrap the Express app for serverless execution with cached MongoDB connection reuse (`src/config/db.js`), persistent `connect-mongo` sessions, and MongoDB-backed OTP state (`EmailOtp`). Set `NODE_ENV=production`, `APP_BASE_URL`, `MONGODB_URI`, `SESSION_SECRET`, `EMAIL_PROVIDER=brevo`, `SMTP_*`, `LIVEKIT_*`, `GEMINI_*`, and `INTERNAL_API_TOKEN` in Vercel environment settings.
-- **LiveKit Agent Worker:** Must run as an always-on process (VM, systemd, or container) since serverless functions cannot hold persistent WebRTC/WebSocket agent worker connections.
-- **LiveKit Cloud** (recommended): no media ports to manage.
-- Web and agent on one small VM or two services; Caddy/Nginx for HTTPS; block `/internal` from the internet.
-- systemd or PM2, one unit each; agent run with the production start command in current LiveKit docs; allow drain on shutdown.
-- Persistent disk for `storage/`; database and file backups with a tested restore.
-- LiveKit webhook → `https://<host>/webhooks/livekit`.
-- Monitor readiness, failed sessions, agent registration, provider errors, latency, quota.
-- Sleeping free hosts delay agent join; keep the worker always on for demos.
+---
 
-Containers are optional. Self-hosted LiveKit is optional and needs the ports and TURN described in LIVEKIT.md.
+## 1. Managed Service Setup
 
-Production assets included in this repository:
-- [deploy/VOXORA-web.service](../deploy/VOXORA-web.service)
-- [deploy/VOXORA-agent.service](../deploy/VOXORA-agent.service)
-- [deploy/Caddyfile](../deploy/Caddyfile)
-- [scripts/backup.sh](../scripts/backup.sh) and [scripts/restore.sh](../scripts/restore.sh)
-- [docs/runbooks/operations.md](runbooks/operations.md)
+### MongoDB Atlas (Completed in Dev)
+- Cluster: `voxora-cluster`, database: `voxora`.
+- Create standard Mongoose indexes and the Atlas Vector Search index (`chunk_vector_index`, 768 dims, cosine):
+  ```bash
+  npm run db:indexes
+  npm run db:vector-index
+  ```
+
+### Upstash Redis (Completed in Dev)
+- Create an Upstash Redis database and configure `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`.
+- Verify connectivity: `npm run redis:health` or `GET /health/redis`.
+
+### Cloudinary (Configured)
+- Set `STORAGE_PROVIDER=cloudinary`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, and `CLOUDINARY_FOLDER=voxora/documents`.
+
+---
+
+## 2. Vercel Web Deployment
+
+Configured via [vercel.json](../vercel.json) (routes all requests to [api/index.js](../api/index.js)).
+
+### Required Vercel Environment Variables
+- **App:** `NODE_ENV=production`, `APP_BASE_URL=https://your-domain.vercel.app`
+- **Database & Vector:** `MONGODB_URI`, `VECTOR_STORE=atlas`, `EMBEDDING_DIMS=768`, `RETRIEVAL_MIN_SCORE=0.65`
+- **Auth:** `JWT_ACCESS_SECRET` (strong random ≥ 32 chars), `JWT_ACCESS_TTL_SECONDS=900`, `JWT_REFRESH_TTL_SECONDS=604800`
+- **Redis:** `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`
+- **Cloudinary:** `STORAGE_PROVIDER=cloudinary`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `CLOUDINARY_FOLDER=voxora/documents`
+- **AI:** `EMBEDDING_PROVIDER=gemini`, `LLM_PROVIDER=gemini`, `GEMINI_API_KEY`, `GEMINI_EMBEDDING_MODEL=gemini-embedding-2`, `GEMINI_LLM_MODEL`
+- **Email/OTP:** `EMAIL_PROVIDER=brevo`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM_NAME`, `EMAIL_FROM_ADDRESS`
+- **LiveKit:** `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `AGENT_NAME=voxora-agent`, `INTERNAL_API_TOKEN`
+
+---
+
+## 3. LiveKit Agent Worker Hosting
+
+The LiveKit agent (`npm run start:agent`) maintains persistent WebSocket/WebRTC connections and cannot run on Vercel serverless. Host it on a persistent Node.js ≥ 22 runtime (or Linux systemd using `deploy/voxora-agent.service`) with:
+- `NODE_ENV=production`
+- `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `AGENT_NAME`
+- `INTERNAL_API_TOKEN` (must match Vercel), `WEB_INTERNAL_URL` (your deployed `APP_BASE_URL`)
+- `LLM_PROVIDER=gemini`, `GEMINI_API_KEY`, `GEMINI_LLM_MODEL`
+- `STT_PROVIDER=sarvam`, `TTS_PROVIDER=sarvam`, `SARVAM_API_KEY`
+
+---
+
+## 4. Health Checks & Verification
+
+- `GET /healthz` — process liveness
+- `GET /readyz` — MongoDB Atlas connectivity
+- `GET /health/redis` — Upstash Redis connectivity
+
+**Deployment Status:** Local Atlas, Vector Search (`chunk_vector_index`), Upstash Redis, JWT auth, and admin bootstrap are verified. Production deployment to Vercel and the dedicated LiveKit worker host are pending final environment setup on those platforms.

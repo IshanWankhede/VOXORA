@@ -6,29 +6,31 @@ Complete technical documentation for **VOXORA** — a browser-based, document-gr
 
 | Document | Description |
 |---|---|
+| [ARCHITECTURE](ARCHITECTURE.md) | System architecture, JWT/RAG/Redis/Cloudinary/LiveKit flows, and sequence diagrams |
 | [PRD](PRD.md) | Product requirements, target user, functional scope, and success criteria |
-| [ARCHITECTURE](ARCHITECTURE.md) | Two-service system architecture, component boundaries, and sequence diagrams |
-| [DECISIONS](DECISIONS.md) | Architecture Decision Records (including ADR-012: Browser WebRTC) and verification status |
-| [READINESS](READINESS.md) | Implementation status across Phases 01–20 and remaining production checks |
+| [DECISIONS](DECISIONS.md) | Architecture Decision Records (including ADR-012: Browser WebRTC) |
+| [READINESS](READINESS.md) | Implementation status across Phases 01–20 |
 
-## Backend, Data & APIs
+## Backend, Auth & Data
 
 | Document | Description |
 |---|---|
-| [DATABASE](DATABASE.md) | MongoDB / Mongoose schemas, indexes, relationships, and TTL retention |
-| [API](API.md) | Public, Admin, Internal Agent, and LiveKit Webhook HTTP contracts |
-| [AUTHENTICATION](AUTHENTICATION.md) | Session cookies, `argon2` hashing, CSRF protection, and LiveKit token minting |
-| [SECURITY](SECURITY.md) | Security controls, CSP/headers, rate limits, prompt injection defense, and threat model |
+| [AUTHENTICATION](AUTHENTICATION.md) | JWT access/refresh tokens, rotation, reuse detection, OTP flows, roles, and CSRF |
+| [DATABASE](DATABASE.md) | MongoDB Atlas schemas, collections, indexes, and Redis vs MongoDB responsibilities |
+| [API](API.md) | REST, Internal Agent, Health, and LiveKit Webhook HTTP contracts |
+| [SECURITY](SECURITY.md) | Security controls, rate limits, isolation boundaries, and secret rotation |
 | [ERROR_HANDLING](ERROR_HANDLING.md) | Error taxonomy, timeouts, retries, and graceful degradation |
 
-## Document Intelligence & RAG
+## RAG & Infrastructure
 
 | Document | Description |
 |---|---|
-| [DOCUMENT_PROCESSING](DOCUMENT_PROCESSING.md) | File validation, worker-thread extraction (PDF/DOCX/TXT), normalization, chunking, and embeddings |
-| [RAG_PIPELINE](RAG_PIPELINE.md) | Atlas Vector Search, in-memory fallback, grounded prompt construction, and evaluation |
+| [RAG](RAG.md) | Extraction, chunking, Gemini embeddings, Atlas `$vectorSearch`, and citations |
+| [DOCUMENT_PROCESSING](DOCUMENT_PROCESSING.md) | Detailed extraction, normalization, and worker-thread pipeline |
+| [RAG_PIPELINE](RAG_PIPELINE.md) | Retrieval evaluation and prompt grounding |
+| [INFRASTRUCTURE](INFRASTRUCTURE.md) | MongoDB Atlas, Upstash Redis, Cloudinary, and LiveKit integration |
 
-## Voice, Agent & 3D Frontend
+## Voice, Agent & Frontend
 
 | Document | Description |
 |---|---|
@@ -43,13 +45,9 @@ Complete technical documentation for **VOXORA** — a browser-based, document-gr
 
 | Document | Description |
 |---|---|
-| [ENVIRONMENT](ENVIRONMENT.md) | Environment variables, validation rules, and provider selection |
+| [ENVIRONMENT](ENVIRONMENT.md) | Complete environment variable reference and validation rules |
+| [DEPLOYMENT](DEPLOYMENT.md) | Vercel, LiveKit worker, MongoDB Atlas, Upstash Redis, and Cloudinary deployment |
 | [TESTING](TESTING.md) | Unit, API, integration, security, RAG evaluation, and E2E test strategy |
-| [DEPLOYMENT](DEPLOYMENT.md) | Local development and production deployment overview |
 | [TROUBLESHOOTING](TROUBLESHOOTING.md) | Common setup, LiveKit, MongoDB, and audio issues and resolutions |
-| [Operations Runbook](runbooks/operations.md) | Production Linux host setup, systemd, Caddy, backups, and secret rotation |
+| [Operations Runbook](runbooks/operations.md) | Linux host setup, systemd, Caddy, backups, and secret rotation |
 | [LiveKit Setup Runbook](runbooks/livekit-setup.md) | Local `livekit-server --dev` and agent worker dispatch setup |
-
-## Archive
-
-- [PLIVO_TELEPHONY](archive/PLIVO_TELEPHONY.md) — Superseded outbound PSTN/SIP research (kept for historical context; see ADR-012).
