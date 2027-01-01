@@ -1,0 +1,92 @@
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["npm", "run", "start:web"]
+    ports:
+      - "${PORT:-3000}:3000"
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      STORAGE_PROVIDER: cloudinary
+      VECTOR_STORE: atlas
+      ENABLE_EMBEDDED_WORKERS: "false"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    restart: unless-stopped
+    stop_grace_period: 15s
+    networks:
+      - voxora-net
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["npm", "run", "start:worker"]
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      STORAGE_PROVIDER: cloudinary
+      VECTOR_STORE: atlas
+    healthcheck:
+      test: ["CMD", "node", "-e", "const fs=require('fs'); const ok=fs.readdirSync('/proc').some(p=>/^\\d+$/.test(p)&&fs.readFileSync('/proc/'+p+'/cmdline','utf8').includes('scripts/worker.js')); process.exit(ok?0:1);"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    restart: unless-stopped
+    stop_grace_period: 15s
+    networks:
+      - voxora-net
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  agent:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["npm", "run", "start:agent"]
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      STORAGE_PROVIDER: cloudinary
+      WEB_INTERNAL_URL: http://web:3000
+    depends_on:
+      web:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "const fs=require('fs'); const ok=fs.readdirSync('/proc').some(p=>/^\\d+$/.test(p)&&fs.readFileSync('/proc/'+p+'/cmdline','utf8').includes('agent/index.js')); process.exit(ok?0:1);"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    restart: unless-stopped
+    stop_grace_period: 20s
+    networks:
+      - voxora-net
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  voxora-net:
+    driver: bridge

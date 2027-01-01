@@ -33,9 +33,9 @@ async function startServer() {
 
   await new Promise((resolve, reject) => {
     server.once('error', reject);
-    server.listen(env.PORT, () => {
+    server.listen(env.PORT, '0.0.0.0', () => {
       server.removeListener('error', reject);
-      logger.info({ port: env.PORT }, 'VOXORA web server listening');
+      logger.info({ port: env.PORT, host: '0.0.0.0' }, 'VOXORA web server listening');
       resolve();
     });
   });

@@ -218,9 +218,39 @@ See [docs/SECURITY.md](docs/SECURITY.md) for the full threat model.
 ## Deployment
 
 - **Web Server (Vercel Serverless):** Configured via [vercel.json](vercel.json) and [api/index.js](api/index.js), backed by **MongoDB Atlas** (`VECTOR_STORE=atlas`), **Upstash Redis**, and **Cloudinary** (`STORAGE_PROVIDER=cloudinary`).
-- **LiveKit Agent Worker:** Long-running Node.js process (`npm run start:agent`) hosted separately (e.g., Railway, Render, Fly.io, or a Linux VM using `deploy/voxora-agent.service`).
+- **LiveKit Agent & Ingestion Worker:** Long-running processes (`npm run start:agent`, `npm run start:worker`) hosted via Docker or a persistent Node.js host.
 
-See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for step-by-step setup and production verification status.
+### Docker Deployment
+
+**Prerequisites:** Docker Engine (`>=24`) and Docker Compose (`v2+`), plus a configured `.env` file (with `STORAGE_PROVIDER=cloudinary`, `VECTOR_STORE=atlas`, and `JWT_ACCESS_SECRET` set).
+
+```bash
+# Validate compose configuration and build images (node:22-bookworm-slim)
+docker compose config --quiet
+docker compose build
+
+# Start all services (web, worker, agent) in detached mode
+docker compose up -d
+
+# Check status and logs
+docker compose ps
+docker compose logs -f web worker agent
+
+# Run or restart an individual service
+docker compose up -d web
+docker compose restart worker
+docker compose restart agent
+
+# Stop and remove containers/network
+docker compose down
+```
+
+**Troubleshooting:**
+- Ensure `WEB_INTERNAL_URL=http://web:3000` is used inside Docker Compose (already configured in [docker-compose.yml](docker-compose.yml)) rather than `localhost`.
+- Ensure `STORAGE_PROVIDER=cloudinary` and `VECTOR_STORE=atlas` are set when running in production mode.
+- The `node:22-bookworm-slim` base image is required for native `argon2` and `onnxruntime-node` bindings.
+
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for full details.
 
 ---
 
