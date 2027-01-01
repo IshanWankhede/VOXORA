@@ -16,6 +16,7 @@
     "start:worker": "node scripts/worker.js",
     "start:agent": "node agent/index.js start",
     "test": "node --test --test-concurrency=1 tests/unit/*.test.js tests/api/*.test.js tests/integration/*.test.js tests/security/*.test.js",
+    "test:e2e": "playwright test",
     "lint": "eslint .",
     "db:indexes": "node scripts/db-indexes.js",
     "db:health": "node scripts/db-health.js",
@@ -64,6 +65,7 @@
   },
   "devDependencies": {
     "@eslint/js": "9.39.5",
+    "@playwright/test": "^1.66.1",
     "eslint": "10.16.0",
     "globals": "17.15.0",
     "mongodb-memory-server": "11.5.0",

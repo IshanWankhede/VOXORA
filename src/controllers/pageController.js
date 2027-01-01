@@ -9,6 +9,8 @@ const { defaultEmailService } = require('../services/emailService');
 const emailTemplates = require('../services/emailTemplates');
 const otpService = require('../services/otpService');
 const { sanitizeReturnUrl } = require('../middleware/requireAuth');
+const { parseCookies } = require('../utils/cookies');
+const jwtService = require('../services/jwtService');
 const { env } = require('../config/env');
 
 const NAV_ITEMS = Object.freeze([
@@ -38,10 +40,20 @@ function renderLogin(req, res) {
   });
 }
 
+function readOtpState(req) {
+  const cookies = parseCookies(req);
+  return jwtService.verifyOtpState(cookies[jwtService.OTP_STATE_COOKIE_NAME]);
+}
+
+function getAuthUserId(req) {
+  return req.adminId || (req.session && req.session.adminId) || '';
+}
+
 function renderRegister(req, res) {
   const emailConfigured = defaultEmailService.isConfigured();
-  const pendingEmail = (req.session && req.session.pendingOtpEmail) || '';
-  const verifiedEmail = (req.session && req.session.verifiedEmail) || '';
+  const otpState = readOtpState(req);
+  const pendingEmail = otpState.pendingOtpEmail || '';
+  const verifiedEmail = otpState.verifiedEmail || '';
   return res.render('layouts/auth', {
     title: 'Create account',
     pageView: 'register',
@@ -54,8 +66,9 @@ function renderRegister(req, res) {
 
 function renderForgotPassword(req, res) {
   const emailConfigured = defaultEmailService.isConfigured();
-  const pendingResetEmail = (req.session && req.session.pendingResetEmail) || '';
-  const resetGrant = req.session && req.session.passwordResetGrant;
+  const otpState = readOtpState(req);
+  const pendingResetEmail = otpState.pendingResetEmail || '';
+  const resetGrant = otpState.passwordResetGrant;
   const resetVerifiedEmail = (resetGrant && resetGrant.email) || '';
   return res.render('layouts/auth', {
     title: 'Forgot password',
@@ -85,8 +98,19 @@ async function renderVerifyEmail(req, res) {
   try {
     const user = await authService.verifyEmailByToken(token);
     verified = true;
-    if (req.session && req.session.adminId === user.id) {
-      req.session.isEmailVerified = true;
+    const cookies = parseCookies(req);
+    const accessCheck = jwtService.verifyAccessToken(cookies[jwtService.ACCESS_COOKIE_NAME]);
+    const isAuthenticated = Boolean(accessCheck.valid || getAuthUserId(req));
+
+    if (isAuthenticated && (accessCheck.payload ? accessCheck.payload.id : getAuthUserId(req)) === user.id) {
+      const refreshedToken = jwtService.mintAccessToken(user);
+      res.cookie(jwtService.ACCESS_COOKIE_NAME, refreshedToken, {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: env.NODE_ENV === 'production',
+        path: '/',
+        maxAge: env.JWT_ACCESS_TTL_SECONDS * 1000,
+      });
     }
     if (defaultEmailService.isConfigured()) {
       try {
@@ -110,12 +134,15 @@ async function renderVerifyEmail(req, res) {
       (err && err.message) || 'Verification link is invalid or has expired.';
   }
 
+  const cookies = parseCookies(req);
+  const accessCheck = jwtService.verifyAccessToken(cookies[jwtService.ACCESS_COOKIE_NAME]);
+
   return res.render('layouts/auth', {
     title: 'Email verification',
     pageView: 'verify-email',
     verified,
     errorMessage,
-    isAuthenticated: Boolean(req.session && req.session.adminId),
+    isAuthenticated: Boolean(accessCheck.valid || getAuthUserId(req)),
   });
 }
 
@@ -129,10 +156,11 @@ async function renderOverview(req, res) {
   };
   let isEmailVerified = true;
 
-  if (mongoose.connection.readyState === 1 && req.session && req.session.adminId) {
+  const userId = getAuthUserId(req);
+  if (mongoose.connection.readyState === 1 && userId) {
     const [analyticsData, user] = await Promise.all([
-      getDashboardAnalytics(req.session.adminId),
-      authService.getAdminById(req.session.adminId).catch(() => null),
+      getDashboardAnalytics(userId),
+      authService.getAdminById(userId).catch(() => null),
     ]);
     analytics = analyticsData;
     if (user) {
@@ -185,13 +213,14 @@ async function renderVoice(req, res) {
   let openSessionId = '';
   let isEmailVerified = true;
 
-  if (mongoose.connection.readyState === 1 && req.session && req.session.adminId) {
+  const userId = getAuthUserId(req);
+  if (mongoose.connection.readyState === 1 && userId) {
     const [docs, openSession, user] = await Promise.all([
-      Document.find({ userId: req.session.adminId, status: 'ready' })
+      Document.find({ userId, status: 'ready' })
         .sort({ createdAt: -1 })
         .select('_id originalName'),
-      VoiceSession.findOne({ userId: req.session.adminId, isOpen: true }).select('sessionId'),
-      authService.getAdminById(req.session.adminId).catch(() => null),
+      VoiceSession.findOne({ userId, isOpen: true }).select('sessionId'),
+      authService.getAdminById(userId).catch(() => null),
     ]);
 
     readyDocuments = docs.map((d) => ({
@@ -238,19 +267,21 @@ function renderSessionDetail(req, res) {
 }
 
 async function renderSettings(req, res) {
+  const userId = getAuthUserId(req);
+  const current = res.locals.currentAdmin || {};
   let profile = {
-    id: req.session && req.session.adminId ? req.session.adminId : '',
-    name: (req.session && req.session.adminName) || 'User',
-    email: (req.session && req.session.adminEmail) || '',
-    role: (req.session && req.session.userRole) || 'user',
+    id: userId,
+    name: current.name || 'User',
+    email: current.email || '',
+    role: current.role || 'user',
     createdAt: null,
   };
 
-  if (mongoose.connection.readyState === 1 && req.session && req.session.adminId) {
+  if (mongoose.connection.readyState === 1 && userId) {
     try {
-      profile = await authService.getAdminById(req.session.adminId);
+      profile = await authService.getAdminById(userId);
     } catch {
-      // Fall back to session values if lookup fails
+      // Fall back to token values if lookup fails
     }
   }
 
