@@ -1,61 +1,36 @@
 # Deployment Guide
 
-VOXORA deploys as two separate components:
-1. **Web Server** (`api/index.js` on Vercel serverless, or `src/server.js` on a Node.js host).
-2. **LiveKit Agent Worker** (`agent/index.js` on a persistent Node.js host such as Railway, Render, Fly.io, or a Linux VM with `deploy/voxora-agent.service`).
+## Current Production Status
+
+| Component | Entrypoint | Current Status | Notes |
+|---|---|---|---|
+| **Web & APIs** | [api/index.js](file:///d:/Codes/Projects/VOXORA/api/index.js) (`vercel.json`) | **DEPLOYED** (`https://voxora-kohl.vercel.app`) | Vercel Hobby (`framework: null`, Express 5, `trust proxy: 1`) |
+| **MongoDB Atlas + Vector Search** | `voxora` DB (`chunk_vector_index`) | **LIVE** | M0 Free Tier + `$vectorSearch` |
+| **Upstash Redis, Cloudinary, Brevo, LiveKit Cloud** | Managed services | **LIVE** | Configured and active |
+| **Ingestion & Cleanup Worker** | [scripts/worker.js](file:///d:/Codes/Projects/VOXORA/scripts/worker.js) | **Local Only (Cloud Pending)** | Runs locally (`npm run start:worker`); OCI VM not yet provisioned |
+| **LiveKit Voice Agent** | [agent/index.js](file:///d:/Codes/Projects/VOXORA/agent/index.js) | **Local Only (Cloud Pending)** | Runs locally (`npm run start:agent`); OCI VM not yet provisioned |
+
+> **Important:** OCI Always Free VM provisioning was blocked because international credit-card verification was unavailable. Therefore, the worker and LiveKit agent are **not** permanently hosted in the cloud yet. Documents uploaded on Vercel remain `queued` until a worker process (`npm run start:worker`) is running against the same `MONGODB_URI`, `CLOUDINARY_*`, and `GEMINI_API_KEY`.
 
 ---
 
-## 1. Managed Service Setup
+## Why Three Separate Processes?
 
-### MongoDB Atlas (Completed in Dev)
-- Cluster: `voxora-cluster`, database: `voxora`.
-- Create standard Mongoose indexes and the Atlas Vector Search index (`chunk_vector_index`, 768 dims, cosine):
-  ```bash
-  npm run db:indexes
-  npm run db:vector-index
-  ```
+1. **Vercel Web/API (`api/index.js`):** Serverless functions handle HTTP requests and short-lived API calls. They **never** run `app.listen()` or persistent background polling loops (`ENABLE_EMBEDDED_WORKERS=false`), and Vercel Hobby enforces a **4.5 MB** request body limit (bypassed via signed direct-to-Cloudinary uploads).
+2. **Persistent Ingestion Worker (`scripts/worker.js`):** Polls MongoDB every 2 seconds, downloads private Cloudinary files, runs `worker_threads` extraction, generates Gemini embeddings, and runs session cleanup.
+3. **Persistent LiveKit Agent (`agent/index.js`):** Maintains a persistent WebSocket connection to LiveKit Cloud, runs Silero VAD (ONNX Runtime), Sarvam STT/TTS, and Gemini LLM, and posts transcripts/telemetry to `WEB_INTERNAL_URL`.
 
-### Upstash Redis (Completed in Dev)
-- Create an Upstash Redis database and configure `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`.
-- Verify connectivity: `npm run redis:health` or `GET /health/redis`.
-
-### Cloudinary (Configured)
-- Set `STORAGE_PROVIDER=cloudinary`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, and `CLOUDINARY_FOLDER=voxora/documents`.
+### Limitations of Running Workers Locally
+- Document ingestion and live voice sessions stop whenever your local machine sleeps or shuts down.
+- Local network interruptions affect LiveKit WebRTC/WebSocket stability and Atlas connectivity.
 
 ---
 
-## 2. Vercel Web Deployment
+## Target Zero-Cost Cloud Topology (When Provisioned)
 
-Configured via [vercel.json](../vercel.json) (routes all requests to [api/index.js](../api/index.js)).
+[deploy/oci/docker-compose.oci.yml](file:///d:/Codes/Projects/VOXORA/deploy/oci/docker-compose.oci.yml) is prepared to run `worker` and `agent` on an **Oracle Cloud Always Free `VM.Standard.A1.Flex`** (`linux/arm64`, 2 OCPUs, 12 GB RAM, no inbound ports opened):
 
-### Required Vercel Environment Variables
-- **App:** `NODE_ENV=production`, `APP_BASE_URL=https://your-domain.vercel.app`
-- **Database & Vector:** `MONGODB_URI`, `VECTOR_STORE=atlas`, `EMBEDDING_DIMS=768`, `RETRIEVAL_MIN_SCORE=0.65`
-- **Auth:** `JWT_ACCESS_SECRET` (strong random ≥ 32 chars), `JWT_ACCESS_TTL_SECONDS=900`, `JWT_REFRESH_TTL_SECONDS=604800`
-- **Redis:** `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`
-- **Cloudinary:** `STORAGE_PROVIDER=cloudinary`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `CLOUDINARY_FOLDER=voxora/documents`
-- **AI:** `EMBEDDING_PROVIDER=gemini`, `LLM_PROVIDER=gemini`, `GEMINI_API_KEY`, `GEMINI_EMBEDDING_MODEL=gemini-embedding-2`, `GEMINI_LLM_MODEL`
-- **Email/OTP:** `EMAIL_PROVIDER=brevo`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM_NAME`, `EMAIL_FROM_ADDRESS`
-- **LiveKit:** `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `AGENT_NAME=voxora-agent`, `INTERNAL_API_TOKEN`
-
----
-
-## 3. LiveKit Agent Worker Hosting
-
-The LiveKit agent (`npm run start:agent`) maintains persistent WebSocket/WebRTC connections and cannot run on Vercel serverless. Host it on a persistent Node.js ≥ 22 runtime (or Linux systemd using `deploy/voxora-agent.service`) with:
-- `NODE_ENV=production`
-- `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `AGENT_NAME`
-- `INTERNAL_API_TOKEN` (must match Vercel), `WEB_INTERNAL_URL` (your deployed `APP_BASE_URL`)
-- `LLM_PROVIDER=gemini`, `GEMINI_API_KEY`, `GEMINI_LLM_MODEL`
-- `STT_PROVIDER=sarvam`, `TTS_PROVIDER=sarvam`, `SARVAM_API_KEY`
-
----
-
-## 4. Health Checks & Verification
-
-- `GET /healthz` — process liveness
-- `GET /readyz` — MongoDB Atlas connectivity
-- `GET /health/redis` — Upstash Redis connectivity
-
-**Deployment Status:** Local Atlas, Vector Search (`chunk_vector_index`), Upstash Redis, JWT auth, and admin bootstrap are verified. Production deployment to Vercel and the dedicated LiveKit worker host are pending final environment setup on those platforms.
+1. Provision Ubuntu 24.04 Minimal ARM64 VM in `ap-hyderabad-1` or `ap-mumbai-1`.
+2. Install Docker Engine + Compose plugin and configure `ufw` to deny all inbound ports.
+3. Create `/opt/voxora/.env` (`chmod 600`) with Worker + Agent variables (pointing `WEB_INTERNAL_URL=https://voxora-kohl.vercel.app`).
+4. Copy `deploy/oci/*` to `/opt/voxora/` and enable `voxora-update.timer` (`systemctl enable --now voxora-update.timer`) for automated digest-verified pulls from GHCR.

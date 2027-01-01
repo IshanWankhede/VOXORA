@@ -1,28 +1,25 @@
-# Testing
+# Testing Guide
 
-`node:test`, `supertest`, `mongodb-memory-server`, Playwright. Default `npm test` uses mocks and no network. Opt-in: `RUN_ATLAS_TESTS=1`, `RUN_LIVE_TESTS=1`.
+VOXORA uses **Node's native test runner (`node:test`)**, **Supertest**, **mongodb-memory-server**, and **Playwright** with strict separation between offline/mocked tests and opt-in live external-service tests.
 
-| Layer | Covers |
-|---|---|
-| Unit | validators, chunker, language policy, conversation rules, state transitions |
-| API | every endpoint incl. ownership, CSRF, limits |
-| Token | decode JWT; assert identity, room, grants, TTL, dispatch metadata |
-| RAG | 40+ items incl. unanswerable and injection |
-| Language | 90+ labelled utterances |
-| Agent | scripted sessions with mock providers and a fake session |
-| LiveKit integration | local `livekit-server --dev` |
-| Browser e2e | Chromium with fake media-device flags and permission grant/deny; confirm flags against current Playwright docs |
-| Manual voice matrix | en/hi/mr/Hinglish; interruption, noise, figures, silence; Chrome, Firefox, Safari, Android, iOS |
+## Commands ([package.json](file:///d:/Codes/Projects/VOXORA/package.json))
 
-## Acceptance
-| Feature | Criterion |
-|---|---|
-| Upload | each fixture gives its specified result |
-| Retrieval | hit@5 ≥0.85, nothing outside selection |
-| Grounding | refusal ≥0.95, no invented figures |
-| Language | ≥0.9 on held-out set |
-| Session | parallel creates give one open session |
-| Voice | interruption stops audio; latency recorded |
+| Command | Scope | External Services Needed? | Latest Verified Result |
+|---|---|---|---|
+| `npm run lint` | ESLint across repository | No | **Passed** (`0` errors) |
+| `npm test` | `tests/unit/*.test.js`, `tests/api/*.test.js`, `tests/integration/*.test.js`, `tests/security/*.test.js` | No (`mongodb-memory-server` + mocks) | **95 tests: 92 passed, 0 failed, 3 skipped** |
+| `npm run test:e2e` | Playwright browser suite (`tests/e2e/*.spec.js`) | No (local Express + mocked LiveKit/media) | **6 passed, 0 failed** |
+| `npm audit --omit=dev` | Production dependency vulnerability scan | npm registry | **0 vulnerabilities** |
+| `RUN_LIVE_VOICE_E2E=true node --test tests/integration/liveVoiceE2E.test.js` | Opt-in live WebRTC + LiveKit Cloud + Sarvam + Gemini + Atlas Vector Search | **Yes** (real `.env` credentials) | Verified in Phase 7 (5 completed live turns) |
 
-## Edge cases
-Double-click start; two tabs; reload mid-answer; delete a selected document; mic unplugged; token expired before connect; worker offline; switch language mid-sentence.
+## Test Suites
+
+- **Unit (`tests/unit/`):** Environment validation, chunking, language detection (90+ utterances), system prompt & untrusted context escaping, VAD & turn controller, telemetry summary (`telemetrySummary.test.js`), deployment/Vercel config (`deployConfig.test.js`).
+- **API (`tests/api/`):** Auth/OTP/JWT/refresh-rotation/CSRF, documents CRUD & quotas, signed direct Cloudinary upload validation (`directUpload.test.js`), internal telemetry security (`telemetry.test.js`), voice selector (`voiceSelector.test.js`), voice sessions.
+- **Security (`tests/security/`):** Security headers, CSP `connect-src`, unauthenticated `401` across all admin & internal routes, prompt-injection sanitization.
+- **Integration (`tests/integration/`):** Grounding, session search, agent conversation flows, ingestion worker leases/retries, plus opt-in `liveVoiceE2E.test.js`.
+- **Browser E2E (`tests/e2e/`):** `auth.spec.js`, `documents.spec.js`, `voice-session.spec.js`, `voice-selector.spec.js`, `conversation-history.spec.js`, `voice-failures.spec.js`.
+
+## Known Skipped Tests & Verification Boundaries
+- The **3 skipped tests** in ordinary `npm test` are intentional opt-in live tests (requiring `RUN_LIVE_VOICE_E2E=true` or live speech/API keys) so CI stays fast and free.
+- **Important:** Passing `npm test` and `npm run test:e2e` proves web/API, auth, upload, and UI correctness with mocked LiveKit/AI providers; it does **not** by itself verify live audio quality or regional Marathi voice turns without running live WebRTC tests.
