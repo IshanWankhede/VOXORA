@@ -10,6 +10,7 @@ const VoiceSession = require('../models/VoiceSession');
 const AppError = require('../utils/AppError');
 const { validateUploadedFile } = require('../utils/fileSignature');
 const { createStorage } = require('../adapters/storage');
+const { invalidateUserAnalytics } = require('./cacheService');
 
 const SORT_ALLOWLIST = Object.freeze({
   createdAt: { createdAt: 1 },
@@ -108,6 +109,7 @@ function createDocumentService(options = {}) {
         throw err;
       }
 
+      await invalidateUserAnalytics(userId);
       return toDocumentSummary(createdDoc);
     } catch (err) {
       if (fileMoved && !createdDoc) {
@@ -314,6 +316,7 @@ function createDocumentService(options = {}) {
     if (storage.provider === 'local' && typeof storage.getFilePath === 'function') {
       await fs.promises.unlink(`${storage.getFilePath(doc.storageKey)}.txt`).catch(() => {});
     }
+    await invalidateUserAnalytics(userId);
   }
 
   async function listDocumentChunks({ userId, documentId, page = 1, limit = 20 }) {

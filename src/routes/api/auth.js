@@ -8,6 +8,7 @@ const { requireAuthApi } = require('../../middleware/requireAuth');
 const {
   createLoginRateLimiter,
   createEmailActionRateLimiter,
+  createOtpVerifyRateLimiter,
 } = require('../../middleware/rateLimit');
 const validate = require('../../middleware/validate');
 const asyncHandler = require('../../utils/asyncHandler');
@@ -65,6 +66,7 @@ function createAuthRouter(options = {}) {
   const controller = createAuthController({ emailService: options.emailService });
   const loginLimiter = options.loginRateLimiter || createLoginRateLimiter();
   const emailLimiter = options.emailRateLimiter || createEmailActionRateLimiter();
+  const otpVerifyLimiter = options.otpVerifyRateLimiter || createOtpVerifyRateLimiter();
 
   router.get('/csrf', controller.getCsrf);
   router.post(
@@ -76,7 +78,7 @@ function createAuthRouter(options = {}) {
   );
   router.post(
     '/otp/verify',
-    loginLimiter,
+    otpVerifyLimiter,
     csrfProtection,
     validate(otpVerifySchema),
     asyncHandler(controller.verifyRegistrationOtp)
@@ -104,7 +106,7 @@ function createAuthRouter(options = {}) {
     '/verify-email/confirm',
     requireAuthApi,
     csrfProtection,
-    loginLimiter,
+    otpVerifyLimiter,
     validate(confirmOtpSchema),
     asyncHandler(controller.confirmVerificationOtp)
   );
@@ -131,7 +133,7 @@ function createAuthRouter(options = {}) {
   );
   router.post(
     '/password-reset/otp/verify',
-    loginLimiter,
+    otpVerifyLimiter,
     csrfProtection,
     validate(otpVerifySchema),
     asyncHandler(controller.verifyPasswordResetOtp)

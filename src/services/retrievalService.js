@@ -5,6 +5,7 @@ const Document = require('../models/Document');
 const { createEmbedder } = require('../adapters/embedding');
 const { createVectorStore } = require('../adapters/vector');
 const { env } = require('../config/env');
+const { getCachedRetrieval, setCachedRetrieval } = require('./cacheService');
 const AppError = require('../utils/AppError');
 
 const DEFAULT_TOP_K = 5;
@@ -59,6 +60,19 @@ function createRetrievalService(options = {}) {
     const threshold =
       typeof minScoreOverride === 'number' ? minScoreOverride : minScore;
 
+    const useCache = options.useCache !== false && typeof minScoreOverride !== 'number';
+    if (useCache) {
+      const cached = await getCachedRetrieval({
+        userId,
+        scopedDocs,
+        query,
+        topK: safeTopK,
+      });
+      if (cached) {
+        return cached;
+      }
+    }
+
     const queryVector = await embedder.embedQuery(query);
     const rawHits = await vectorStore.search({
       userId,
@@ -99,10 +113,19 @@ function createRetrievalService(options = {}) {
       });
     }
 
-    return {
+    const payload = {
       found: results.length > 0,
       results,
     };
+
+    if (useCache) {
+      await setCachedRetrieval(
+        { userId, scopedDocs, query, topK: safeTopK },
+        payload
+      );
+    }
+
+    return payload;
   }
 
   return {

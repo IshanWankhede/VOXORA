@@ -8,6 +8,7 @@ const { createStorage } = require('../adapters/storage');
 const { createEmbedder } = require('../adapters/embedding');
 const { extractInWorker } = require('../services/extraction');
 const { chunkText } = require('../services/chunking');
+const { invalidateUserAnalytics } = require('../services/cacheService');
 const logger = require('../utils/logger');
 
 const LEASE_MS = 5 * 60 * 1000;
@@ -238,6 +239,8 @@ function createIngestionWorker(options = {}) {
         documentId: doc._id,
         version: mongoose.trusted({ $ne: nextVersion }),
       });
+
+      await invalidateUserAnalytics(doc.userId);
 
       return {
         id: String(doc._id),

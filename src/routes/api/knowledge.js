@@ -7,6 +7,7 @@ const { createRetrievalService } = require('../../services/retrievalService');
 const createKnowledgeController = require('../../controllers/knowledgeController');
 const { requireAuthApi } = require('../../middleware/requireAuth');
 const { csrfProtection } = require('../../middleware/csrf');
+const { createAiSearchRateLimiter } = require('../../middleware/rateLimit');
 const validate = require('../../middleware/validate');
 const asyncHandler = require('../../utils/asyncHandler');
 
@@ -26,12 +27,14 @@ function createKnowledgeRouter(options = {}) {
   const documentService = options.documentService || createDocumentService();
   const retrievalService = options.retrievalService || createRetrievalService();
   const controller = createKnowledgeController({ documentService, retrievalService });
+  const searchLimiter = options.searchRateLimiter || createAiSearchRateLimiter();
 
   router.use(requireAuthApi);
 
   router.post(
     '/search',
     csrfProtection,
+    searchLimiter,
     validate(searchBodySchema),
     asyncHandler(controller.search)
   );

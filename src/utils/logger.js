@@ -19,6 +19,8 @@ const REDACT_PATHS = [
   'headers.cookie',
   'body.password',
   'body.token',
+  'UPSTASH_REDIS_REST_TOKEN',
+  '*.UPSTASH_REDIS_REST_TOKEN',
 ];
 
 const logger = pino({

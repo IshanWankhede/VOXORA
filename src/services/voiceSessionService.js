@@ -10,6 +10,7 @@ const { createLiveKitAdapter } = require('../adapters/livekit');
 const { createTokenService } = require('./tokenService');
 const { createRetrievalService } = require('./retrievalService');
 const sessionState = require('./sessionState');
+const { invalidateUserAnalytics } = require('./cacheService');
 const { env } = require('../config/env');
 const AppError = require('../utils/AppError');
 
@@ -189,6 +190,8 @@ function createVoiceSessionService(options = {}) {
       data: { language },
     });
 
+    await invalidateUserAnalytics(userId);
+
     return {
       sessionId: session.sessionId,
       status: session.status,
@@ -240,6 +243,7 @@ function createVoiceSessionService(options = {}) {
       });
     }
 
+    await invalidateUserAnalytics(userId);
     return toSessionSummary(result.session);
   }
 

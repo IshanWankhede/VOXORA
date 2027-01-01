@@ -39,6 +39,14 @@ const envSchema = z
       (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
       z.string().min(12).max(200).optional()
     ),
+    UPSTASH_REDIS_REST_URL: z.preprocess(
+      (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+      z.url().optional()
+    ),
+    UPSTASH_REDIS_REST_TOKEN: z.preprocess(
+      (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+      z.string().min(1).optional()
+    ),
     STORAGE_PROVIDER: z.enum(['local', 'cloudinary']).default('local'),
     STORAGE_DIR: z.string().min(1).default('./storage'),
     CLOUDINARY_CLOUD_NAME: z.preprocess(
@@ -259,6 +267,13 @@ const envSchema = z
         });
       }
     }
+    if (Boolean(data.UPSTASH_REDIS_REST_URL) !== Boolean(data.UPSTASH_REDIS_REST_TOKEN)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [data.UPSTASH_REDIS_REST_URL ? 'UPSTASH_REDIS_REST_TOKEN' : 'UPSTASH_REDIS_REST_URL'],
+        message: 'UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN must both be set',
+      });
+    }
   });
 
 /**
@@ -279,6 +294,7 @@ function loadConfig(sourceEnv = process.env) {
 
   return Object.freeze({
     NODE_ENV: parsed.NODE_ENV,
+    IS_TEST_RUNNER: Boolean(process.env.NODE_TEST_CONTEXT),
     PORT: parsed.PORT,
     APP_BASE_URL: parsed.APP_BASE_URL,
     LOG_LEVEL: resolvedLogLevel,
@@ -287,6 +303,8 @@ function loadConfig(sourceEnv = process.env) {
     ADMIN_NAME: parsed.ADMIN_NAME,
     ADMIN_EMAIL: parsed.ADMIN_EMAIL,
     ADMIN_PASSWORD: parsed.ADMIN_PASSWORD,
+    UPSTASH_REDIS_REST_URL: parsed.UPSTASH_REDIS_REST_URL,
+    UPSTASH_REDIS_REST_TOKEN: parsed.UPSTASH_REDIS_REST_TOKEN,
     STORAGE_PROVIDER: parsed.STORAGE_PROVIDER,
     STORAGE_DIR: parsed.STORAGE_DIR,
     CLOUDINARY_CLOUD_NAME: parsed.CLOUDINARY_CLOUD_NAME,

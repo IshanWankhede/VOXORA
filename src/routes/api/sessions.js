@@ -2,14 +2,13 @@
 
 const express = require('express');
 const { z } = require('zod');
-const { rateLimit } = require('express-rate-limit');
 const { createVoiceSessionService } = require('../../services/voiceSessionService');
 const createSessionController = require('../../controllers/sessionController');
 const { requireAuthApi } = require('../../middleware/requireAuth');
 const { csrfProtection } = require('../../middleware/csrf');
+const { createDistributedRateLimiter, getUserOrIpKey } = require('../../middleware/rateLimit');
 const validate = require('../../middleware/validate');
 const asyncHandler = require('../../utils/asyncHandler');
-const AppError = require('../../utils/AppError');
 
 const createSessionSchema = z.object({
   documentIds: z.array(z.string().min(1)).min(1).max(5),
@@ -30,15 +29,13 @@ const messagesQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
 });
 
-function createLimiter(max, message) {
-  return rateLimit({
+function createLimiter(prefix, max, message) {
+  return createDistributedRateLimiter({
+    prefix,
     windowMs: 60 * 60 * 1000,
     limit: max,
-    standardHeaders: 'draft-8',
-    legacyHeaders: false,
-    handler(_req, _res, next) {
-      next(new AppError('RATE_LIMITED', 429, message));
-    },
+    message,
+    keyGenerator: getUserOrIpKey,
   });
 }
 
@@ -47,9 +44,11 @@ function createSessionsRouter(options = {}) {
   const sessionService = options.sessionService || createVoiceSessionService();
   const controller = createSessionController(sessionService);
   const createSessionLimiter =
-    options.createSessionLimiter || createLimiter(10, 'Too many voice sessions created');
+    options.createSessionLimiter ||
+    createLimiter('session_create', 10, 'Too many voice sessions created');
   const tokenLimiter =
-    options.tokenLimiter || createLimiter(30, 'Too many token requests');
+    options.tokenLimiter ||
+    createLimiter('session_token', 30, 'Too many token requests');
 
   router.use(requireAuthApi);
 

@@ -2,6 +2,7 @@
 
 const express = require('express');
 const { getDbStatus, isDbConnected } = require('../config/db');
+const { checkRedisHealth } = require('../config/redis');
 const createAuthRouter = require('./api/auth');
 const createDocumentsRouter = require('./api/documents');
 const createKnowledgeRouter = require('./api/knowledge');
@@ -45,6 +46,36 @@ function createRoutes(options = {}) {
         code: 'SERVICE_UNAVAILABLE',
         message: 'Database unavailable',
         details: [{ mongo }],
+      },
+      meta: {
+        requestId: req.id,
+      },
+    });
+  });
+
+  router.get('/health/redis', async (req, res) => {
+    const redis = await checkRedisHealth();
+    const statusCode = redis.status === 'down' ? 503 : 200;
+
+    if (statusCode === 503) {
+      return res.status(503).json({
+        error: {
+          code: 'SERVICE_UNAVAILABLE',
+          message: 'Redis unavailable',
+          details: [{ redis: redis.status }],
+        },
+        meta: {
+          requestId: req.id,
+        },
+      });
+    }
+
+    return res.status(200).json({
+      data: {
+        status: 'ok',
+        checks: {
+          redis: redis.status,
+        },
       },
       meta: {
         requestId: req.id,

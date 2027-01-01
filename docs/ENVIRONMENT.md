@@ -6,6 +6,7 @@ Template: [.env.example](../.env.example). Validated at startup; values are neve
 | NODE_ENV, PORT, APP_BASE_URL | web | always (defaults for first two) |
 | MONGODB_URI, SESSION_SECRET | web | always (from phases 03, 04) |
 | ADMIN_NAME, ADMIN_EMAIL, ADMIN_PASSWORD | cli (`npm run create-admin`) | only when bootstrapping the initial admin account |
+| UPSTASH_REDIS_REST_URL, UPSTASH_REDIS_REST_TOKEN | web | optional; enables Upstash Redis distributed rate limiting and caching |
 | LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET | both | voice (phase 12+) |
 | AGENT_NAME | both | default `VOXORA-agent` (in `src/config/env.js` and `.env.example`) |
 | INTERNAL_API_TOKEN | both | phase 12+ |

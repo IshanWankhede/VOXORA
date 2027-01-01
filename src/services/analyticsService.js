@@ -3,6 +3,7 @@
 const mongoose = require('mongoose');
 const Document = require('../models/Document');
 const VoiceSession = require('../models/VoiceSession');
+const { getCachedAnalytics, setCachedAnalytics } = require('./cacheService');
 
 function formatDayKey(date) {
   return date.toISOString().slice(0, 10);
@@ -13,6 +14,11 @@ function formatDayKey(date) {
  * ready/processing documents, total sessions, total minutes, and sessions/day for 14 days.
  */
 async function getDashboardAnalytics(userId) {
+  const cached = await getCachedAnalytics(userId);
+  if (cached) {
+    return cached;
+  }
+
   const ownerId = new mongoose.Types.ObjectId(String(userId));
   const now = new Date();
   const startDay = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 13));
@@ -87,7 +93,7 @@ async function getDashboardAnalytics(userId) {
     });
   }
 
-  return {
+  const payload = {
     readyDocuments,
     processingDocuments,
     totalSessions,
@@ -96,6 +102,9 @@ async function getDashboardAnalytics(userId) {
     recentDocuments,
     recentSessions,
   };
+
+  await setCachedAnalytics(userId, payload);
+  return payload;
 }
 
 module.exports = { getDashboardAnalytics };
