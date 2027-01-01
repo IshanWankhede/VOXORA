@@ -54,6 +54,12 @@ const resetPasswordSchema = z.object({
   confirmPassword: z.string().min(1).max(200),
 });
 
+const resetCompleteOtpSchema = z.object({
+  email: z.string().trim().pipe(z.email().max(254)).optional(),
+  newPassword: z.string().min(12).max(200),
+  confirmPassword: z.string().min(1).max(200),
+});
+
 function createAuthRouter(options = {}) {
   const router = express.Router();
   const controller = createAuthController({ emailService: options.emailService });
@@ -115,6 +121,32 @@ function createAuthRouter(options = {}) {
     csrfProtection,
     validate(resetPasswordSchema),
     asyncHandler(controller.resetPassword)
+  );
+  router.post(
+    '/password-reset/otp/request',
+    emailLimiter,
+    csrfProtection,
+    validate(otpRequestSchema),
+    asyncHandler(controller.requestPasswordResetOtp)
+  );
+  router.post(
+    '/password-reset/otp/verify',
+    loginLimiter,
+    csrfProtection,
+    validate(otpVerifySchema),
+    asyncHandler(controller.verifyPasswordResetOtp)
+  );
+  router.post(
+    '/password-reset/complete',
+    loginLimiter,
+    csrfProtection,
+    validate(resetCompleteOtpSchema),
+    asyncHandler(controller.completePasswordResetOtp)
+  );
+  router.post(
+    '/password-reset/change-email',
+    csrfProtection,
+    asyncHandler(controller.changeResetEmail)
   );
   router.post(
     '/login',

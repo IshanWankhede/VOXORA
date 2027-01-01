@@ -414,6 +414,44 @@ async function resetPasswordWithToken({ rawToken, newPassword, confirmPassword }
   return toSafeAdmin(user);
 }
 
+async function resetPasswordByEmail({ email, newPassword, confirmPassword }) {
+  const normalizedEmail = String(email || '').trim().toLowerCase();
+  if (!normalizedEmail || !EMAIL_RE.test(normalizedEmail)) {
+    throw new AppError('VALIDATION_ERROR', 400, 'A valid email address is required');
+  }
+  if (typeof newPassword !== 'string' || newPassword.length < MIN_PASSWORD_LENGTH) {
+    throw new AppError(
+      'VALIDATION_ERROR',
+      400,
+      `New password must be at least ${MIN_PASSWORD_LENGTH} characters long`
+    );
+  }
+  if (newPassword !== confirmPassword) {
+    throw new AppError('VALIDATION_ERROR', 400, 'Passwords do not match');
+  }
+
+  const passwordHash = await hashPassword(newPassword);
+  const user = await Admin.findOneAndUpdate(
+    { email: normalizedEmail, active: true },
+    {
+      $set: { passwordHash, failedLogins: 0 },
+      $unset: {
+        passwordResetTokenHash: 1,
+        passwordResetExpires: 1,
+        lockedUntil: 1,
+      },
+    },
+    { returnDocument: 'after' }
+  );
+
+  if (!user) {
+    throw new AppError('INVALID_RESET_GRANT', 400, 'Unable to reset password for this account');
+  }
+
+  await destroyOtherSessions(user._id, null);
+  return toSafeAdmin(user);
+}
+
 module.exports = {
   hashPassword,
   verifyPassword,
@@ -430,6 +468,7 @@ module.exports = {
   verifyEmailByToken,
   requestPasswordReset,
   resetPasswordWithToken,
+  resetPasswordByEmail,
   MIN_PASSWORD_LENGTH,
   MAX_FAILED_LOGINS,
   LOCKOUT_DURATION_MS,

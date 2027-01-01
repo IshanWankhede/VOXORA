@@ -9,11 +9,20 @@ const OTP_LENGTH = 6;
 const OTP_TTL_MS = 5 * 60 * 1000;
 const RESEND_COOLDOWN_MS = 60 * 1000;
 const MAX_VERIFY_ATTEMPTS = 5;
+const RESET_GRANT_TTL_MS = 10 * 60 * 1000;
 const RECORD_CLEANUP_TTL_MS = 15 * 60 * 1000;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const VALID_PURPOSES = new Set(['registration', 'password_reset']);
 
 function normalizeEmail(email) {
   return String(email || '').trim().toLowerCase();
+}
+
+function validatePurpose(purpose = 'registration') {
+  if (!VALID_PURPOSES.has(purpose)) {
+    throw new AppError('VALIDATION_ERROR', 400, 'Invalid OTP purpose');
+  }
+  return purpose;
 }
 
 function validateEmailOrThrow(email) {
@@ -28,9 +37,17 @@ function generateNumericOtp() {
   return crypto.randomInt(100000, 1000000).toString();
 }
 
-function hashOtp(email, otp) {
+function hashOtp(email, otp, purpose = 'registration') {
   const normalized = normalizeEmail(email);
-  return crypto.createHash('sha256').update(`${normalized}:${String(otp || '')}`).digest('hex');
+  const p = validatePurpose(purpose);
+  return crypto
+    .createHash('sha256')
+    .update(`${p}:${normalized}:${String(otp || '')}`)
+    .digest('hex');
+}
+
+function hashGrant(rawGrant) {
+  return crypto.createHash('sha256').update(String(rawGrant || '')).digest('hex');
 }
 
 function timingSafeHexEqual(hexA, hexB) {
@@ -57,12 +74,13 @@ function maskEmail(email) {
 
 async function issueOtp(email, options = {}) {
   const normalized = validateEmailOrThrow(email);
+  const purpose = validatePurpose(options.purpose || 'registration');
   const ttlMs = typeof options.ttlMs === 'number' ? options.ttlMs : OTP_TTL_MS;
   const cooldownMs =
     typeof options.cooldownMs === 'number' ? options.cooldownMs : RESEND_COOLDOWN_MS;
   const now = new Date();
 
-  const existing = await EmailOtp.findOne({ email: normalized });
+  const existing = await EmailOtp.findOne({ email: normalized, purpose });
   if (
     existing &&
     existing.resendAvailableAt &&
@@ -80,16 +98,17 @@ async function issueOtp(email, options = {}) {
   }
 
   const otp = generateNumericOtp();
-  const otpHash = hashOtp(normalized, otp);
+  const otpHash = hashOtp(normalized, otp, purpose);
   const expiresAt = new Date(now.getTime() + ttlMs);
   const resendAvailableAt = new Date(now.getTime() + cooldownMs);
   const recordExpiresAt = new Date(now.getTime() + Math.max(ttlMs, RECORD_CLEANUP_TTL_MS));
 
   await EmailOtp.findOneAndUpdate(
-    { email: normalized },
+    { email: normalized, purpose },
     {
       $set: {
         email: normalized,
+        purpose,
         otpHash,
         expiresAt,
         resendAvailableAt,
@@ -97,13 +116,14 @@ async function issueOtp(email, options = {}) {
         verified: false,
         recordExpiresAt,
       },
-      $unset: { verifiedAt: 1 },
+      $unset: { verifiedAt: 1, resetGrantHash: 1, resetGrantExpiresAt: 1 },
     },
     { upsert: true, returnDocument: 'after' }
   );
 
   return {
     email: normalized,
+    purpose,
     maskedEmail: maskEmail(normalized),
     otp,
     expiresInSeconds: Math.round(ttlMs / 1000),
@@ -111,14 +131,15 @@ async function issueOtp(email, options = {}) {
   };
 }
 
-async function verifyOtp(email, rawOtp) {
+async function verifyOtp(email, rawOtp, options = {}) {
   const normalized = validateEmailOrThrow(email);
+  const purpose = validatePurpose(options.purpose || 'registration');
   const code = String(rawOtp || '').trim();
   if (!/^\d{6}$/.test(code)) {
     throw new AppError('VALIDATION_ERROR', 400, 'Please enter a valid 6-digit verification code');
   }
 
-  const record = await EmailOtp.findOne({ email: normalized }).select('+otpHash');
+  const record = await EmailOtp.findOne({ email: normalized, purpose }).select('+otpHash');
   if (!record || !record.otpHash || !record.expiresAt) {
     throw new AppError('INVALID_OTP', 400, 'Verification code is invalid or has expired');
   }
@@ -144,7 +165,7 @@ async function verifyOtp(email, rawOtp) {
     );
   }
 
-  const candidateHash = hashOtp(normalized, code);
+  const candidateHash = hashOtp(normalized, code, purpose);
   if (!timingSafeHexEqual(record.otpHash, candidateHash)) {
     const updated = await EmailOtp.findOneAndUpdate(
       { _id: record._id },
@@ -170,19 +191,29 @@ async function verifyOtp(email, rawOtp) {
     );
   }
 
+  const setPatch = {
+    verified: true,
+    verifiedAt: now,
+    recordExpiresAt: new Date(now.getTime() + RECORD_CLEANUP_TTL_MS),
+  };
+
+  let resetGrant = null;
+  if (purpose === 'password_reset') {
+    resetGrant = crypto.randomBytes(32).toString('hex');
+    setPatch.resetGrantHash = hashGrant(resetGrant);
+    setPatch.resetGrantExpiresAt = new Date(now.getTime() + RESET_GRANT_TTL_MS);
+  }
+
   // Atomic single-use consumption of the OTP hash
   const verifiedRecord = await EmailOtp.findOneAndUpdate(
     {
       _id: record._id,
+      purpose,
       otpHash: record.otpHash,
       expiresAt: mongoose.trusted({ $gt: now }),
     },
     {
-      $set: {
-        verified: true,
-        verifiedAt: now,
-        recordExpiresAt: new Date(now.getTime() + RECORD_CLEANUP_TTL_MS),
-      },
+      $set: setPatch,
       $unset: { otpHash: 1, expiresAt: 1 },
     },
     { returnDocument: 'after' }
@@ -194,41 +225,67 @@ async function verifyOtp(email, rawOtp) {
 
   return {
     email: normalized,
+    purpose,
     verified: true,
     verifiedAt: verifiedRecord.verifiedAt,
+    resetGrant,
   };
 }
 
-async function consumeVerifiedEmail(email) {
+async function consumeVerifiedEmail(email, purpose = 'registration') {
   const normalized = normalizeEmail(email);
+  const p = validatePurpose(purpose);
   const record = await EmailOtp.findOneAndDelete({
     email: normalized,
+    purpose: p,
     verified: true,
   });
   return Boolean(record);
 }
 
-async function clearOtp(email) {
+async function consumePasswordResetGrant(email, rawGrant) {
+  const normalized = validateEmailOrThrow(email);
+  if (typeof rawGrant !== 'string' || rawGrant.length < 32) {
+    return false;
+  }
+  const grantHash = hashGrant(rawGrant);
+  const now = new Date();
+  const consumed = await EmailOtp.findOneAndDelete({
+    email: normalized,
+    purpose: 'password_reset',
+    verified: true,
+    resetGrantHash: grantHash,
+    resetGrantExpiresAt: mongoose.trusted({ $gt: now }),
+  });
+  return Boolean(consumed);
+}
+
+async function clearOtp(email, purpose = 'registration') {
   const normalized = normalizeEmail(email);
   if (!normalized) {
     return;
   }
-  await EmailOtp.deleteOne({ email: normalized });
+  const p = validatePurpose(purpose);
+  await EmailOtp.deleteOne({ email: normalized, purpose: p });
 }
 
 module.exports = {
   normalizeEmail,
+  validatePurpose,
   validateEmailOrThrow,
   generateNumericOtp,
   hashOtp,
+  hashGrant,
   timingSafeHexEqual,
   maskEmail,
   issueOtp,
   verifyOtp,
   consumeVerifiedEmail,
+  consumePasswordResetGrant,
   clearOtp,
   OTP_LENGTH,
   OTP_TTL_MS,
   RESEND_COOLDOWN_MS,
   MAX_VERIFY_ATTEMPTS,
+  RESET_GRANT_TTL_MS,
 };

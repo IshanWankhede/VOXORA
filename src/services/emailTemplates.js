@@ -140,6 +140,33 @@ function buildVerificationEmail({ name, verifyUrl, expiresMinutes = 60 }) {
   return { subject, html, text };
 }
 
+function buildPasswordResetOtpEmail({ otp, expiresMinutes = 5 }) {
+  const safeOtp = escapeHtml(String(otp || ''));
+  const subject = 'Your VOXORA password reset code';
+  const html = wrapLayout({
+    eyebrow: 'Password Reset',
+    heading: 'Reset your password.',
+    bodyHtml: `Enter this 6-digit verification code on VOXORA to reset your password. This code expires in <strong>${Number(expiresMinutes)} minutes</strong>.<br /><br />
+      <div style="margin: 20px 0; padding: 20px 24px; background-color: #09090b; color: #ffffff; border-radius: 12px; text-align: center; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 32px; font-weight: 700; letter-spacing: 0.32em;">
+        ${safeOtp}
+      </div>
+      <strong>Security notice:</strong> Never share this code with anyone. If you did not request a password reset, you can safely ignore this email.`,
+    footerNote: 'VOXORA Security — Your documents. Your voice. Your intelligence.',
+  });
+  const text = [
+    'VOXORA — Password Reset',
+    '',
+    `Your password reset code: ${String(otp || '')}`,
+    '',
+    `This code expires in ${Number(expiresMinutes)} minutes.`,
+    'Security notice: Never share this code with anyone.',
+    '',
+    'If you did not request a password reset, you can safely ignore this email.',
+  ].join('\n');
+
+  return { subject, html, text };
+}
+
 function buildPasswordResetEmail({ name, resetUrl, expiresMinutes = 30 }) {
   const safeName = escapeHtml(name || 'there');
   const subject = 'Reset your VOXORA password';
@@ -211,6 +238,7 @@ function buildWelcomeEmail({ name, dashboardUrl }) {
 
 module.exports = {
   buildOtpVerificationEmail,
+  buildPasswordResetOtpEmail,
   buildVerificationEmail,
   buildPasswordResetEmail,
   buildPasswordChangedEmail,

@@ -34,6 +34,7 @@ function renderLogin(req, res) {
     title: 'Sign in',
     pageView: 'login',
     nextUrl: sanitizeReturnUrl(req.query.next),
+    passwordResetSuccess: req.query.reset === '1',
   });
 }
 
@@ -51,11 +52,18 @@ function renderRegister(req, res) {
   });
 }
 
-function renderForgotPassword(_req, res) {
+function renderForgotPassword(req, res) {
+  const emailConfigured = defaultEmailService.isConfigured();
+  const pendingResetEmail = (req.session && req.session.pendingResetEmail) || '';
+  const resetGrant = req.session && req.session.passwordResetGrant;
+  const resetVerifiedEmail = (resetGrant && resetGrant.email) || '';
   return res.render('layouts/auth', {
     title: 'Forgot password',
     pageView: 'forgot-password',
-    emailConfigured: defaultEmailService.isConfigured(),
+    emailConfigured,
+    pendingResetEmail,
+    maskedResetEmail: pendingResetEmail ? otpService.maskEmail(pendingResetEmail) : '',
+    resetVerifiedEmail,
   });
 }
 

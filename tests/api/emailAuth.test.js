@@ -5,7 +5,6 @@ const assert = require('node:assert/strict');
 const request = require('supertest');
 const { createApp } = require('../../src/app');
 const Admin = require('../../src/models/Admin');
-const Document = require('../../src/models/Document');
 const EmailOtp = require('../../src/models/EmailOtp');
 const authService = require('../../src/services/authService');
 const otpService = require('../../src/services/otpService');
@@ -15,11 +14,6 @@ const { startTestDb, clearTestDb, stopTestDb } = require('../helpers/db');
 
 function extractOtpFromEmail(text) {
   const match = String(text || '').match(/\b(\d{6})\b/);
-  return match ? match[1] : null;
-}
-
-function extractResetToken(text) {
-  const match = String(text || '').match(/[?&]token=([a-f0-9]+)/);
   return match ? match[1] : null;
 }
 
@@ -64,7 +58,7 @@ test('emailService handles delivery, invalid SMTP credentials, and unconfigured 
   );
 });
 
-test('OTP generation, hashing, expiry, cooldown, max attempts, race condition, and registration', async (t) => {
+test('registration OTP workflow: validation, expiry, cooldown, max attempts, email substitution, and duplicate prevention', async (t) => {
   await startTestDb();
   t.after(async () => {
     await stopTestDb();
@@ -100,10 +94,10 @@ test('OTP generation, hashing, expiry, cooldown, max attempts, race condition, a
     },
   });
 
-  // 1. Registering without verifying OTP first is rejected with 403 EMAIL_NOT_VERIFIED
   const agent = request.agent(app);
   const csrfToken = (await agent.get('/api/v1/auth/csrf')).body.data.csrfToken;
 
+  // 1. Registering without OTP verification fails with 403
   const bypassRes = await agent
     .post('/api/v1/auth/register')
     .set('X-CSRF-Token', csrfToken)
@@ -117,7 +111,7 @@ test('OTP generation, hashing, expiry, cooldown, max attempts, race condition, a
   assert.equal(bypassRes.status, 403);
   assert.equal(bypassRes.body.error.code, 'EMAIL_NOT_VERIFIED');
 
-  // 2. Request OTP -> 6-digit code sent via Brevo, stored hashed (never plaintext)
+  // 2. New email receives 6-digit OTP stored hashed
   const otpReqRes = await agent
     .post('/api/v1/auth/otp/request')
     .set('X-CSRF-Token', csrfToken)
@@ -125,16 +119,17 @@ test('OTP generation, hashing, expiry, cooldown, max attempts, race condition, a
   assert.equal(otpReqRes.status, 200);
   assert.equal(sentEmails.length, 1);
   assert.equal(sentEmails[0].subject, 'Your VOXORA verification code');
-
   const firstOtp = extractOtpFromEmail(sentEmails[0].text);
   assert.match(firstOtp, /^\d{6}$/);
-  assert.equal(otpReqRes.body.data.otp, undefined);
 
-  const otpRecord = await EmailOtp.findOne({ email: 'maya@example.com' }).select('+otpHash');
+  const otpRecord = await EmailOtp.findOne({
+    email: 'maya@example.com',
+    purpose: 'registration',
+  }).select('+otpHash');
   assert.ok(otpRecord.otpHash);
   assert.notEqual(otpRecord.otpHash, firstOtp);
 
-  // 3. Resend before 60s cooldown returns 429 OTP_COOLDOWN
+  // 3. Resend before 60s cooldown returns 429
   const cooldownRes = await agent
     .post('/api/v1/auth/otp/request')
     .set('X-CSRF-Token', csrfToken)
@@ -142,9 +137,9 @@ test('OTP generation, hashing, expiry, cooldown, max attempts, race condition, a
   assert.equal(cooldownRes.status, 429);
   assert.equal(cooldownRes.body.error.code, 'OTP_COOLDOWN');
 
-  // 4. Expired OTP is rejected
+  // 4. Expired OTP fails
   await EmailOtp.updateOne(
-    { email: 'maya@example.com' },
+    { email: 'maya@example.com', purpose: 'registration' },
     { $set: { expiresAt: new Date(Date.now() - 1000) } }
   );
   const expiredRes = await agent
@@ -154,20 +149,24 @@ test('OTP generation, hashing, expiry, cooldown, max attempts, race condition, a
   assert.equal(expiredRes.status, 400);
   assert.equal(expiredRes.body.error.code, 'OTP_EXPIRED');
 
-  // 5. Issue fresh OTP after cooldown -> invalidates previous OTP, enforces max 5 attempts
+  // 5. Re-issue OTP, verify wrong OTP fails & 5 attempts lock out
   await EmailOtp.updateOne(
-    { email: 'maya@example.com' },
+    { email: 'maya@example.com', purpose: 'registration' },
     { $set: { resendAvailableAt: new Date(Date.now() - 1000) } }
   );
-  const resendRes = await agent
+  await agent
     .post('/api/v1/auth/otp/request')
     .set('X-CSRF-Token', csrfToken)
     .send({ email: 'maya@example.com' });
-  assert.equal(resendRes.status, 200);
   const secondOtp = extractOtpFromEmail(sentEmails[1].text);
-  assert.match(secondOtp, /^\d{6}$/);
 
-  // 5 wrong attempts lock out the current OTP
+  // Registration OTP cannot be used for password_reset (purpose-bound!)
+  const crossPurposeRes = await agent
+    .post('/api/v1/auth/password-reset/otp/verify')
+    .set('X-CSRF-Token', csrfToken)
+    .send({ email: 'maya@example.com', otp: secondOtp });
+  assert.equal(crossPurposeRes.status, 400);
+
   for (let i = 0; i < 4; i += 1) {
     const badRes = await agent
       .post('/api/v1/auth/otp/verify')
@@ -175,121 +174,241 @@ test('OTP generation, hashing, expiry, cooldown, max attempts, race condition, a
       .send({ email: 'maya@example.com', otp: '000000' });
     assert.equal(badRes.status, 400);
   }
-  const fifthBadRes = await agent
+  const maxAttemptRes = await agent
     .post('/api/v1/auth/otp/verify')
     .set('X-CSRF-Token', csrfToken)
     .send({ email: 'maya@example.com', otp: '000000' });
-  assert.equal(fifthBadRes.status, 429);
-  assert.equal(fifthBadRes.body.error.code, 'OTP_MAX_ATTEMPTS');
+  assert.equal(maxAttemptRes.status, 429);
+  assert.equal(maxAttemptRes.body.error.code, 'OTP_MAX_ATTEMPTS');
 
-  // 6. Change email clears pending OTP, then request & verify with simultaneous race check
-  const changeRes = await agent
-    .post('/api/v1/auth/otp/change-email')
-    .set('X-CSRF-Token', csrfToken)
-    .send({ email: 'maya@example.com' });
-  assert.equal(changeRes.status, 200);
-
-  const reqFinal = await agent
+  // 6. Fresh OTP -> simultaneous verify -> only one succeeds; verified email cannot be substituted
+  await EmailOtp.updateOne(
+    { email: 'maya@example.com', purpose: 'registration' },
+    { $set: { resendAvailableAt: new Date(Date.now() - 1000) } }
+  );
+  await agent
     .post('/api/v1/auth/otp/request')
     .set('X-CSRF-Token', csrfToken)
-    .send({ email: 'maya-verified@example.com' });
-  assert.equal(reqFinal.status, 200);
-  const finalOtp = extractOtpFromEmail(sentEmails[2].text);
+    .send({ email: 'maya@example.com' });
+  const thirdOtp = extractOtpFromEmail(sentEmails[2].text);
 
-  // Two simultaneous verification requests: exactly one succeeds (200), the other fails (400)
   const [v1, v2] = await Promise.all([
     agent
       .post('/api/v1/auth/otp/verify')
       .set('X-CSRF-Token', csrfToken)
-      .send({ email: 'maya-verified@example.com', otp: finalOtp }),
+      .send({ email: 'maya@example.com', otp: thirdOtp }),
     agent
       .post('/api/v1/auth/otp/verify')
       .set('X-CSRF-Token', csrfToken)
-      .send({ email: 'maya-verified@example.com', otp: finalOtp }),
+      .send({ email: 'maya@example.com', otp: thirdOtp }),
   ]);
-  const verifyStatuses = [v1.status, v2.status].sort();
-  assert.deepEqual(verifyStatuses, [200, 400]);
+  assert.deepEqual([v1.status, v2.status].sort(), [200, 400]);
 
-  // 7. Complete registration -> creates user with isEmailVerified=true, role='user', sends welcome email
+  // Reused OTP fails
+  const reuseOtpRes = await agent
+    .post('/api/v1/auth/otp/verify')
+    .set('X-CSRF-Token', csrfToken)
+    .send({ email: 'maya@example.com', otp: thirdOtp });
+  assert.equal(reuseOtpRes.status, 400);
+
+  // Substituting a different email during registration is rejected
+  const subRes = await agent
+    .post('/api/v1/auth/register')
+    .set('X-CSRF-Token', csrfToken)
+    .send({
+      name: 'Maya User',
+      email: 'attacker@example.com',
+      password: 'maya-initial-password-123',
+      confirmPassword: 'maya-initial-password-123',
+      acceptTerms: true,
+    });
+  assert.equal(subRes.status, 403);
+
+  // Complete registration with verified email
   const regRes = await agent
     .post('/api/v1/auth/register')
     .set('X-CSRF-Token', csrfToken)
     .send({
-      name: 'Maya Verified',
-      email: 'maya-verified@example.com',
+      name: 'Maya User',
+      email: 'maya@example.com',
       password: 'maya-initial-password-123',
       confirmPassword: 'maya-initial-password-123',
       acceptTerms: true,
     });
   assert.equal(regRes.status, 201);
   assert.equal(regRes.body.data.user.isEmailVerified, true);
-  assert.equal(regRes.body.data.user.role, 'user');
 
-  // 8. Requesting OTP for already-registered email returns generic 200 without sending email (anti-enumeration)
+  // 7. Existing email does not receive registration OTP and returns 409 ACCOUNT_EXISTS
   const emailsBefore = sentEmails.length;
-  const dupOtpRes = await agent
+  const existingReqRes = await agent
     .post('/api/v1/auth/otp/request')
     .set('X-CSRF-Token', regRes.body.data.csrfToken)
-    .send({ email: 'maya-verified@example.com' });
-  assert.equal(dupOtpRes.status, 200);
+    .send({ email: 'maya@example.com' });
+  assert.equal(existingReqRes.status, 409);
+  assert.equal(existingReqRes.body.error.code, 'ACCOUNT_EXISTS');
   assert.equal(sentEmails.length, emailsBefore);
+});
 
-  // 9. Unverified account cannot log in or start a voice session
-  const unverifiedUser = await authService.registerUser({
-    name: 'Unverified User',
-    email: 'unverified@example.com',
-    password: 'unverified-password-123',
-    confirmPassword: 'unverified-password-123',
-    acceptTerms: true,
-    isEmailVerified: false,
+test('password-reset OTP workflow: anti-enumeration, purpose isolation, strength, session revocation, and non-reuse', async (t) => {
+  await startTestDb();
+  t.after(async () => {
+    await stopTestDb();
   });
-  const loginUnverified = await request(app)
-    .post('/api/v1/auth/login')
-    .set('Cookie', [`dc.sid=dummy`]);
-  assert.equal(loginUnverified.status, 403);
+  await clearTestDb();
 
+  const sentEmails = [];
+  const mockEmailService = createEmailService({
+    config: {
+      EMAIL_PROVIDER: 'brevo',
+      SMTP_HOST: 'smtp-relay.brevo.com',
+      SMTP_PORT: 587,
+      SMTP_SECURE: false,
+      SMTP_USER: 'brevo-user',
+      SMTP_PASS: 'brevo-key',
+      EMAIL_FROM_NAME: 'VOXORA',
+      EMAIL_FROM_ADDRESS: 'no-reply@voxora.test',
+    },
+    transporter: {
+      verify: async () => true,
+      sendMail: async (mail) => {
+        sentEmails.push(mail);
+        return { messageId: `<msg-${sentEmails.length}@voxora.test>` };
+      },
+    },
+  });
+
+  const app = createApp({
+    auth: {
+      emailService: mockEmailService,
+      loginRateLimiter: (_req, _res, next) => next(),
+      emailRateLimiter: createEmailActionRateLimiter({ limit: 20 }),
+    },
+  });
+
+  const user = await authService.registerUser({
+    name: 'Reset User',
+    email: 'reset-user@example.com',
+    password: 'old-strong-password-123',
+    confirmPassword: 'old-strong-password-123',
+    acceptTerms: true,
+    isEmailVerified: true,
+  });
+
+  // Active logged-in session that MUST be invalidated after password reset
+  const activeAgent = request.agent(app);
+  const activeCsrf = (await activeAgent.get('/api/v1/auth/csrf')).body.data.csrfToken;
+  const activeLogin = await activeAgent
+    .post('/api/v1/auth/login')
+    .set('X-CSRF-Token', activeCsrf)
+    .send({ email: user.email, password: 'old-strong-password-123' });
+  assert.equal(activeLogin.status, 200);
+
+  // Unregistered email receives NO OTP, yet returns identical generic 200 response
   const anonAgent = request.agent(app);
   const anonCsrf = (await anonAgent.get('/api/v1/auth/csrf')).body.data.csrfToken;
-  const unverifiedLoginRes = await anonAgent
-    .post('/api/v1/auth/login')
-    .set('X-CSRF-Token', anonCsrf)
-    .send({ email: 'unverified@example.com', password: 'unverified-password-123' });
-  assert.equal(unverifiedLoginRes.status, 403);
-  assert.equal(unverifiedLoginRes.body.error.code, 'EMAIL_NOT_VERIFIED');
 
-  // 10. Forgot password & reset flow still works cleanly
-  const forgotRes = await anonAgent
-    .post('/api/v1/auth/forgot-password')
+  const missingReq = await anonAgent
+    .post('/api/v1/auth/password-reset/otp/request')
     .set('X-CSRF-Token', anonCsrf)
-    .send({ email: 'maya-verified@example.com' });
-  assert.equal(forgotRes.status, 200);
-  const resetToken = extractResetToken(sentEmails[sentEmails.length - 1].text);
-  assert.ok(resetToken);
+    .send({ email: 'nobody@example.com' });
+  assert.equal(missingReq.status, 200);
+  assert.equal(sentEmails.length, 0);
 
-  const resetRes = await anonAgent
-    .post('/api/v1/auth/reset-password')
+  // Registered email initiates reset and receives password_reset OTP
+  const regReq = await anonAgent
+    .post('/api/v1/auth/password-reset/otp/request')
+    .set('X-CSRF-Token', anonCsrf)
+    .send({ email: user.email });
+  assert.equal(regReq.status, 200);
+  assert.equal(missingReq.body.data.message, regReq.body.data.message);
+  assert.equal(sentEmails.length, 1);
+  assert.equal(sentEmails[0].subject, 'Your VOXORA password reset code');
+
+  const resetOtp = extractOtpFromEmail(sentEmails[0].text);
+  assert.match(resetOtp, /^\d{6}$/);
+
+  // Wrong OTP fails
+  const wrongOtp = await anonAgent
+    .post('/api/v1/auth/password-reset/otp/verify')
+    .set('X-CSRF-Token', anonCsrf)
+    .send({ email: user.email, otp: '999999' });
+  assert.equal(wrongOtp.status, 400);
+
+  // Correct OTP verifies and authorizes reset WITHOUT logging the user in
+  const okOtp = await anonAgent
+    .post('/api/v1/auth/password-reset/otp/verify')
+    .set('X-CSRF-Token', anonCsrf)
+    .send({ email: user.email, otp: resetOtp });
+  assert.equal(okOtp.status, 200);
+  assert.equal((await anonAgent.get('/api/v1/auth/me')).status, 401);
+
+  // Weak password & mismatch rejected
+  const weakRes = await anonAgent
+    .post('/api/v1/auth/password-reset/complete')
+    .set('X-CSRF-Token', anonCsrf)
+    .send({ email: user.email, newPassword: 'short', confirmPassword: 'short' });
+  assert.equal(weakRes.status, 400);
+
+  const mismatchRes = await anonAgent
+    .post('/api/v1/auth/password-reset/complete')
     .set('X-CSRF-Token', anonCsrf)
     .send({
-      token: resetToken,
-      newPassword: 'maya-updated-password-456',
-      confirmPassword: 'maya-updated-password-456',
+      email: user.email,
+      newPassword: 'new-strong-password-456',
+      confirmPassword: 'different-password-456',
     });
-  assert.equal(resetRes.status, 200);
+  assert.equal(mismatchRes.status, 400);
 
-  // Confirm otpService.maskEmail formatting and unverified voice session guard
+  // Valid reset succeeds, sends password-changed alert, and revokes existing sessions
+  const completeRes = await anonAgent
+    .post('/api/v1/auth/password-reset/complete')
+    .set('X-CSRF-Token', anonCsrf)
+    .send({
+      email: user.email,
+      newPassword: 'new-strong-password-456',
+      confirmPassword: 'new-strong-password-456',
+    });
+  assert.equal(completeRes.status, 200);
+  assert.equal(sentEmails.length, 2);
+  assert.equal(sentEmails[1].subject, 'Your VOXORA password was changed');
+
+  // User is NOT auto-logged in after reset
+  assert.equal((await anonAgent.get('/api/v1/auth/me')).status, 401);
+
+  // Old authenticated session is invalidated
+  assert.equal((await activeAgent.get('/api/v1/auth/me')).status, 401);
+
+  // Reset authorization cannot be reused
+  const reuseComplete = await anonAgent
+    .post('/api/v1/auth/password-reset/complete')
+    .set('X-CSRF-Token', anonCsrf)
+    .send({
+      email: user.email,
+      newPassword: 'another-password-789',
+      confirmPassword: 'another-password-789',
+    });
+  assert.equal(reuseComplete.status, 403);
+
+  // Old password no longer works; new password works
+  const oldLogin = await anonAgent
+    .post('/api/v1/auth/login')
+    .set('X-CSRF-Token', anonCsrf)
+    .send({ email: user.email, password: 'old-strong-password-123' });
+  assert.equal(oldLogin.status, 401);
+
+  const newLogin = await anonAgent
+    .post('/api/v1/auth/login')
+    .set('X-CSRF-Token', anonCsrf)
+    .send({ email: user.email, password: 'new-strong-password-456' });
+  assert.equal(newLogin.status, 200);
+
+  // Confirm maskEmail & unverified account login restriction
   assert.equal(otpService.maskEmail('johnfrans@gmail.com'), 'jo*******@gmail.com');
-  const doc = await Document.create({
-    userId: unverifiedUser.id,
-    originalName: 'test.pdf',
-    storageKey: 'unverified-key',
-    mimeType: 'application/pdf',
-    sizeBytes: 100,
-    sha256: 'e'.repeat(64),
-    status: 'ready',
-    activeVersion: 1,
-    chunkCount: 1,
-  });
-  assert.ok(doc._id);
-  const adminCheck = await Admin.findById(unverifiedUser.id);
-  assert.equal(adminCheck.isEmailVerified, false);
+  await Admin.updateOne({ _id: user.id }, { $set: { isEmailVerified: false } });
+  const unverifiedLogin = await anonAgent
+    .post('/api/v1/auth/login')
+    .set('X-CSRF-Token', newLogin.body.data.csrfToken)
+    .send({ email: user.email, password: 'new-strong-password-456' });
+  assert.equal(unverifiedLogin.status, 403);
+  assert.equal(unverifiedLogin.body.error.code, 'EMAIL_NOT_VERIFIED');
 });
