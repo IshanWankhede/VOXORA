@@ -231,19 +231,24 @@ function createVoiceSessionService(options = {}) {
       throw new AppError(result.code, result.status, result.message);
     }
 
-    await livekit.deleteRoom(result.session.roomName).catch(() => {});
+    const cleanupTasks = [
+      livekit.deleteRoom(result.session.roomName).catch(() => {}),
+      invalidateUserAnalytics(userId).catch(() => {}),
+    ];
 
     if (!result.alreadyClosed) {
-      await recordEvent({
-        voiceSessionId: result.session._id,
-        eventId: `${sessionId}:ended:${endReason}`,
-        source: 'web',
-        type: 'ended',
-        data: { reason: endReason },
-      });
+      cleanupTasks.push(
+        recordEvent({
+          voiceSessionId: result.session._id,
+          eventId: `${sessionId}:ended:${endReason}`,
+          source: 'web',
+          type: 'ended',
+          data: { reason: endReason },
+        }).catch(() => {})
+      );
     }
 
-    await invalidateUserAnalytics(userId);
+    await Promise.allSettled(cleanupTasks);
     return toSessionSummary(result.session);
   }
 

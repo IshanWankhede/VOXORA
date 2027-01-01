@@ -1,8 +1,17 @@
 'use strict';
 
-const { llm } = require('@livekit/agents');
+const { llm, log: lkLog } = require('@livekit/agents');
 const { z } = require('zod');
 const { formatUntrustedContext } = require('../../shared/prompts/system');
+const logger = require('../../src/utils/logger');
+
+function getAgentLogger() {
+  try {
+    return lkLog();
+  } catch {
+    return logger;
+  }
+}
 
 const SEARCH_TIMEOUT_MS = 3000;
 
@@ -39,6 +48,7 @@ function createSearchDocumentsTool({
       topK: z.number().int().min(1).max(20).optional(),
     }),
     execute: async ({ query, topK }) => {
+      const t0 = Date.now();
       try {
         const body = topK ? { query, topK } : { query };
         const res = await withTimeout(
@@ -49,8 +59,10 @@ function createSearchDocumentsTool({
           ),
           timeoutMs
         );
+        const ragMs = Date.now() - t0;
         const data = res && res.data;
         if (!data || !data.found || !Array.isArray(data.results) || data.results.length === 0) {
+          logger.info({ sessionId, ragMs, found: false, resultCount: 0 }, 'RAG search completed');
           if (typeof onSources === 'function') {
             onSources([]);
           }
@@ -70,6 +82,11 @@ function createSearchDocumentsTool({
           page: r.page,
         }));
 
+        getAgentLogger().info(
+          { sessionId, ragMs, found: true, resultCount: sources.length },
+          'RAG search completed'
+        );
+
         if (typeof onSources === 'function') {
           onSources(sources);
         }
@@ -80,7 +97,12 @@ function createSearchDocumentsTool({
           context: formatUntrustedContext(data.results),
           sources,
         };
-      } catch {
+      } catch (err) {
+        const ragMs = Date.now() - t0;
+        getAgentLogger().warn(
+          { sessionId, ragMs, errCode: err && err.code ? err.code : 'SEARCH_ERROR' },
+          'RAG search failed'
+        );
         if (typeof onUnavailable === 'function') {
           onUnavailable();
         }

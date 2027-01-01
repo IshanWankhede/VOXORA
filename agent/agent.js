@@ -1,7 +1,7 @@
 'use strict';
 
 const crypto = require('node:crypto');
-const { defineAgent, AutoSubscribe, voice } = require('@livekit/agents');
+const { defineAgent, AutoSubscribe, voice, log: lkLog } = require('@livekit/agents');
 const { env } = require('../src/config/env');
 const { createWebClient } = require('./webClient');
 const { createStt } = require('./providers/stt');
@@ -13,6 +13,14 @@ const { createEndSessionTool } = require('./tools/endSession');
 const { createSearchDocumentsTool } = require('./tools/searchDocuments');
 const { buildSystemPrompt } = require('../shared/prompts/system');
 const logger = require('../src/utils/logger');
+
+function getAgentLogger() {
+  try {
+    return lkLog();
+  } catch {
+    return logger;
+  }
+}
 
 function parseSessionId(metadata) {
   try {
@@ -53,6 +61,7 @@ module.exports = defineAgent({
   },
 
   async entry(ctx) {
+    const agentLogger = getAgentLogger();
     const jobId = ctx.job ? ctx.job.id : 'unknown';
     const roomName =
       (ctx.room && ctx.room.name) ||
@@ -64,7 +73,7 @@ module.exports = defineAgent({
     const pendingMessages = [];
     let flushing = false;
 
-    logger.info({ jobId, roomName, sessionId }, 'Agent job received');
+    agentLogger.info({ jobId, roomName, sessionId }, 'Agent job received');
 
     async function flushMessages(retries = 3) {
       if (flushing || pendingMessages.length === 0) {
@@ -87,7 +96,7 @@ module.exports = defineAgent({
             }
           }
         }
-        logger.warn({ jobId, roomName, sessionId, count: batch.length }, 'Failed to flush message batch');
+        agentLogger.warn({ jobId, roomName, sessionId, count: batch.length }, 'Failed to flush message batch');
       } finally {
         flushing = false;
       }
@@ -99,11 +108,11 @@ module.exports = defineAgent({
         tickTimer = null;
       }
       await flushMessages(3);
-      logger.info({ jobId, roomName, sessionId }, 'Agent job shutting down cleanly');
+      agentLogger.info({ jobId, roomName, sessionId }, 'Agent job shutting down cleanly');
     });
 
     if (!sessionId || !env.INTERNAL_API_TOKEN) {
-      logger.warn({ jobId, roomName }, 'Missing sessionId metadata or internal token; leaving');
+      agentLogger.warn({ jobId, roomName }, 'Missing sessionId metadata or internal token; leaving');
       ctx.shutdown('invalid_metadata');
       return;
     }
@@ -113,6 +122,7 @@ module.exports = defineAgent({
       token: env.INTERNAL_API_TOKEN,
     });
 
+    const claimStartMs = Date.now();
     let sessionContext;
     try {
       const ctxRes = await webClient.request(
@@ -121,29 +131,32 @@ module.exports = defineAgent({
       );
       sessionContext = ctxRes.data;
       if (!sessionContext || sessionContext.roomName !== roomName) {
-        logger.warn({ jobId, roomName, sessionId }, 'Room name mismatch with session context; leaving');
+        agentLogger.warn({ jobId, roomName, sessionId }, 'Room name mismatch with session context; leaving');
         ctx.shutdown('room_mismatch');
         return;
       }
-
-      await webClient.request(
-        'POST',
-        `/internal/v1/sessions/${encodeURIComponent(sessionId)}/agent-joined`,
-        { jobId, roomName }
-      );
     } catch (err) {
-      logger.error(
+      agentLogger.error(
         {
           jobId,
           roomName,
           sessionId,
           err: { name: err && err.name, code: err && err.code, message: err && err.message },
         },
-        'Failed to verify or claim session; leaving'
+        'Failed to verify session context; leaving'
       );
       ctx.shutdown('claim_failed');
       return;
     }
+
+    const claimAndConnectPromise = Promise.all([
+      webClient.request(
+        'POST',
+        `/internal/v1/sessions/${encodeURIComponent(sessionId)}/agent-joined`,
+        { jobId, roomName }
+      ),
+      ctx.connect(undefined, AutoSubscribe.AUDIO_ONLY),
+    ]);
 
     const sttInstance = createStt({ language: sessionContext.language });
     const ttsInstance = createTts({ language: sessionContext.language });
@@ -166,6 +179,9 @@ module.exports = defineAgent({
       acceptedInterruptions: 0,
       falseInterruptions: 0,
       lastUserSpeechAt: 0,
+      lastUserSpeechEndAt: 0,
+      turnId: null,
+      turnResponseReported: false,
     };
 
     function publishVoiceState(state, extra = {}) {
@@ -224,6 +240,10 @@ module.exports = defineAgent({
       if (ev.newState === 'speaking') {
         diagMetrics.speechDetections += 1;
         diagMetrics.lastUserSpeechAt = Date.now();
+        diagMetrics.turnId = crypto.randomUUID().slice(0, 8);
+        diagMetrics.turnResponseReported = false;
+      } else if (ev.newState === 'listening' && ev.oldState === 'speaking') {
+        diagMetrics.lastUserSpeechEndAt = Date.now();
       }
     });
 
@@ -244,18 +264,27 @@ module.exports = defineAgent({
     });
 
     session.on(voice.AgentSessionEventTypes.MetricsCollected, (ev) => {
-      if (!isDevDiagnostics || !ev || !ev.metrics) {
+      if (!ev || !ev.metrics) {
         return;
       }
       const m = ev.metrics;
-      logger.debug(
+      agentLogger.info(
         {
           jobId,
           sessionId,
+          turnId: diagMetrics.turnId,
           metricType: m.type,
           ttftMs: typeof m.ttftMs === 'number' ? Math.round(m.ttftMs) : undefined,
           ttfbMs: typeof m.ttfbMs === 'number' ? Math.round(m.ttfbMs) : undefined,
           durationMs: typeof m.durationMs === 'number' ? Math.round(m.durationMs) : undefined,
+          endOfUtteranceDelayMs:
+            typeof m.endOfUtteranceDelayMs === 'number'
+              ? Math.round(m.endOfUtteranceDelayMs)
+              : undefined,
+          transcriptionDelayMs:
+            typeof m.transcriptionDelayMs === 'number'
+              ? Math.round(m.transcriptionDelayMs)
+              : undefined,
           audioDurationMs:
             typeof m.audioDurationMs === 'number' ? Math.round(m.audioDurationMs) : undefined,
         },
@@ -264,21 +293,38 @@ module.exports = defineAgent({
     });
 
     session.on(voice.AgentSessionEventTypes.AgentStateChanged, (ev) => {
-      if (!firstAudioReported && ev && ev.newState === 'speaking') {
-        firstAudioReported = true;
-        const ms = Date.now() - sessionStartMs;
-        webClient
-          .request('POST', `/internal/v1/sessions/${encodeURIComponent(sessionId)}/events`, {
-            eventId: `${sessionId}:first_audio:${crypto.randomUUID()}`,
-            type: 'first_audio',
-            data: {
-              ms,
-              sttModel: sttInstance.model,
-              ttsModel: ttsInstance.model,
-              llmModel: llmInstance.model,
+      if (ev && ev.newState === 'speaking') {
+        if (
+          diagMetrics.lastUserSpeechEndAt > 0 &&
+          !diagMetrics.turnResponseReported
+        ) {
+          diagMetrics.turnResponseReported = true;
+          agentLogger.info(
+            {
+              jobId,
+              sessionId,
+              turnId: diagMetrics.turnId,
+              speechEndToSpeakingMs: Date.now() - diagMetrics.lastUserSpeechEndAt,
             },
-          })
-          .catch(() => {});
+            'Turn speech-end-to-speaking latency'
+          );
+        }
+        if (!firstAudioReported) {
+          firstAudioReported = true;
+          const ms = Date.now() - sessionStartMs;
+          webClient
+            .request('POST', `/internal/v1/sessions/${encodeURIComponent(sessionId)}/events`, {
+              eventId: `${sessionId}:first_audio:${crypto.randomUUID()}`,
+              type: 'first_audio',
+              data: {
+                ms,
+                sttModel: sttInstance.model,
+                ttsModel: ttsInstance.model,
+                llmModel: llmInstance.model,
+              },
+            })
+            .catch(() => {});
+        }
       }
     });
 
@@ -349,7 +395,7 @@ module.exports = defineAgent({
     session.on(voice.AgentSessionEventTypes.Error, (ev) => {
       const errObj = ev && ev.error;
       const code = (errObj && errObj.code) || 'AGENT_PIPELINE_ERROR';
-      logger.error(
+      agentLogger.error(
         {
           jobId,
           roomName,
@@ -371,8 +417,25 @@ module.exports = defineAgent({
         .catch(() => {});
     });
 
-    await ctx.connect(undefined, AutoSubscribe.AUDIO_ONLY);
-    logger.info({ jobId, roomName, sessionId }, 'Agent connected to room');
+    try {
+      await claimAndConnectPromise;
+    } catch (err) {
+      agentLogger.error(
+        {
+          jobId,
+          roomName,
+          sessionId,
+          err: { name: err && err.name, code: err && err.code, message: err && err.message },
+        },
+        'Failed to claim session or connect to room; leaving'
+      );
+      ctx.shutdown('connect_failed');
+      return;
+    }
+    agentLogger.info(
+      { jobId, roomName, sessionId, agentConnectMs: Date.now() - claimStartMs },
+      'Agent connected to room'
+    );
 
     let activated = false;
 
@@ -381,7 +444,7 @@ module.exports = defineAgent({
         return;
       }
       if (participant.identity !== sessionContext.participantIdentity) {
-        logger.warn({ jobId, roomName, sessionId }, 'Unexpected participant identity joined; leaving');
+        agentLogger.warn({ jobId, roomName, sessionId }, 'Unexpected participant identity joined; leaving');
         ctx.shutdown('identity_mismatch');
         return;
       }
@@ -396,7 +459,7 @@ module.exports = defineAgent({
           { participantIdentity: participant.identity }
         );
         activated = true;
-        logger.info({ jobId, roomName, sessionId }, 'Session activated');
+        agentLogger.info({ jobId, roomName, sessionId }, 'Session activated');
 
         const agent = new voice.Agent({
           instructions: controller.getInstructions(),
@@ -426,7 +489,7 @@ module.exports = defineAgent({
         }, 1000);
         tickTimer.unref?.();
       } catch (err) {
-        logger.error(
+        agentLogger.error(
           {
             jobId,
             roomName,
@@ -451,11 +514,11 @@ module.exports = defineAgent({
       if (participant && participant.identity === sessionContext.participantIdentity) {
         controller.handleUserDisconnected();
       }
-      logger.info({ jobId, roomName, sessionId, identity: participant.identity }, 'Participant disconnected');
+      agentLogger.info({ jobId, roomName, sessionId, identity: participant.identity }, 'Participant disconnected');
     });
 
     ctx.room.on('disconnected', () => {
-      logger.info({ jobId, roomName, sessionId }, 'Room disconnected');
+      agentLogger.info({ jobId, roomName, sessionId }, 'Room disconnected');
     });
   },
 });
