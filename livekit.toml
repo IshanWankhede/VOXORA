@@ -1,0 +1,8 @@
+# LiveKit Cloud Agent deployment configuration.
+# Run `lk agent create` to populate [project].subdomain and [agent].id for your LiveKit Cloud project.
+
+[project]
+subdomain = ""
+
+[agent]
+id = ""

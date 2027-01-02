@@ -62,3 +62,47 @@ test('requiring src/config/env.js exits non-zero on invalid env without leaking 
   assert.equal(combinedOutput.includes(secretVal), false);
   assert.match(combinedOutput, /PORT/);
 });
+
+test('PROCESS_ROLE scopes production env requirements for web, worker, agent, and rejects invalid roles', () => {
+  assert.throws(() => loadConfig({ PROCESS_ROLE: 'invalid-role-SECRET' }), /PROCESS_ROLE/);
+
+  const webCfg = loadConfig({
+    NODE_ENV: 'production',
+    PROCESS_ROLE: 'web',
+    MONGODB_URI: 'mongodb+srv://u:p@cluster.mongodb.net/voxora',
+    JWT_ACCESS_SECRET: 'a-strong-jwt-secret-key-123456',
+    EMBEDDING_PROVIDER: 'gemini',
+    GEMINI_API_KEY: 'test-gemini',
+    STORAGE_PROVIDER: 'cloudinary',
+    CLOUDINARY_CLOUD_NAME: 'demo',
+    CLOUDINARY_API_KEY: 'key',
+    CLOUDINARY_API_SECRET: 'sec',
+  });
+  assert.equal(webCfg.PROCESS_ROLE, 'web');
+
+  const workerCfg = loadConfig({
+    NODE_ENV: 'production',
+    PROCESS_ROLE: 'worker',
+    MONGODB_URI: 'mongodb+srv://u:p@cluster.mongodb.net/voxora',
+    EMBEDDING_PROVIDER: 'gemini',
+    GEMINI_API_KEY: 'test-gemini',
+    STORAGE_PROVIDER: 'cloudinary',
+    CLOUDINARY_CLOUD_NAME: 'demo',
+    CLOUDINARY_API_KEY: 'key',
+    CLOUDINARY_API_SECRET: 'sec',
+  });
+  assert.equal(workerCfg.PROCESS_ROLE, 'worker');
+
+  const agentCfg = loadConfig({
+    NODE_ENV: 'production',
+    PROCESS_ROLE: 'agent',
+    LLM_PROVIDER: 'gemini',
+    GEMINI_API_KEY: 'test-gemini',
+    GEMINI_LLM_MODEL: 'gemini-3.5-flash-lite',
+    STT_PROVIDER: 'sarvam',
+    TTS_PROVIDER: 'sarvam',
+    SARVAM_API_KEY: 'test-sarvam',
+  });
+  assert.equal(agentCfg.PROCESS_ROLE, 'agent');
+  assert.equal(agentCfg.MONGODB_URI, undefined);
+});

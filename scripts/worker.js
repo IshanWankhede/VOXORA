@@ -103,8 +103,85 @@ async function startWorker(options = {}) {
   };
 }
 
+/**
+ * Run a finite one-shot batch (document ingestion + single session cleanup) and disconnect cleanly.
+ * Never abandons an in-progress job if MAX_RUN_DURATION_MS elapses mid-job; stops claiming new jobs.
+ */
+async function runWorkerOneshot(options = {}) {
+  const connectFn = options.connectDb || connectDb;
+  const disconnectFn = options.disconnectDb || disconnectDb;
+  const mongoUri = options.mongoUri || env.MONGODB_URI;
+  const maxJobs =
+    Number.isFinite(Number(options.maxJobs)) && Number(options.maxJobs) > 0
+      ? Number(options.maxJobs)
+      : env.MAX_JOBS_PER_RUN;
+  const maxDurationMs =
+    Number.isFinite(Number(options.maxDurationMs)) && Number(options.maxDurationMs) > 0
+      ? Number(options.maxDurationMs)
+      : env.MAX_RUN_DURATION_MS;
+
+  const startedAt = Date.now();
+  let claimed = 0;
+  let ready = 0;
+  let failed = 0;
+
+  await connectFn(mongoUri);
+
+  try {
+    if (isRedisConfigured()) {
+      const redisHealth = await checkRedisHealth();
+      logger.info({ redis: redisHealth.status }, 'Worker Redis check completed');
+    }
+
+    const worker = options.ingestionWorker || createIngestionWorker();
+    const cleanupJob =
+      options.sessionCleanupJob ||
+      createSessionCleanupJob({ maxSessionSeconds: env.MAX_SESSION_SECONDS });
+
+    await cleanupJob.runOnce();
+
+    while (claimed < maxJobs && Date.now() - startedAt < maxDurationMs) {
+      const result = await worker.processOne();
+      if (!result) {
+        break;
+      }
+      claimed += 1;
+      if (result.status === 'ready') {
+        ready += 1;
+      } else {
+        failed += 1;
+      }
+    }
+
+    const summary = {
+      claimed,
+      ready,
+      failed,
+      durationMs: Date.now() - startedAt,
+    };
+    logger.info(summary, 'VOXORA one-shot worker batch completed');
+    return summary;
+  } finally {
+    try {
+      await disconnectFn();
+    } catch (err) {
+      logger.error(
+        { err: { name: err && err.name ? err.name : 'Error' } },
+        'Error disconnecting MongoDB in one-shot worker'
+      );
+    }
+  }
+}
+
 if (require.main === module) {
-  startWorker().catch((err) => {
+  const isOneshot =
+    process.argv.includes('--oneshot') || process.env.WORKER_MODE === 'oneshot';
+
+  const runner = isOneshot
+    ? runWorkerOneshot().then(() => process.exit(0))
+    : startWorker();
+
+  runner.catch((err) => {
     logger.fatal(
       {
         err: {
@@ -118,4 +195,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { startWorker };
+module.exports = { startWorker, runWorkerOneshot };

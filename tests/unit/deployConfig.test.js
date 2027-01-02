@@ -45,3 +45,26 @@ test('vercel.json disables Express auto-detection of src/app.js and api/index.js
   const handler = require(path.join(ROOT, 'api/index.js'));
   assert.equal(typeof handler, 'function');
 });
+
+test('ingest-worker workflow runs finite one-shot worker with concurrency and timeout protection', () => {
+  const wf = fs.readFileSync(path.join(ROOT, '.github/workflows/ingest-worker.yml'), 'utf8');
+  assert.match(wf, /cron:\s*'\*\/5 \* \* \* \*'/);
+  assert.match(wf, /workflow_dispatch:/);
+  assert.match(wf, /timeout-minutes:\s*5/);
+  assert.match(wf, /cancel-in-progress:\s*false/);
+  assert.match(wf, /PROCESS_ROLE:\s*worker/);
+  assert.match(wf, /npm ci --omit=dev/);
+  assert.match(wf, /npm run start:worker:oneshot/);
+});
+
+test('Dockerfile.agent and livekit.toml configure non-root agent container with PROCESS_ROLE=agent', () => {
+  const df = fs.readFileSync(path.join(ROOT, 'Dockerfile.agent'), 'utf8');
+  assert.match(df, /FROM node:22-bookworm-slim/);
+  assert.match(df, /ENV PROCESS_ROLE=agent/);
+  assert.match(df, /USER node/);
+  assert.match(df, /CMD \["npm", "run", "start:agent"\]/);
+
+  const toml = fs.readFileSync(path.join(ROOT, 'livekit.toml'), 'utf8');
+  assert.match(toml, /\[project\]/);
+  assert.match(toml, /\[agent\]/);
+});

@@ -8,6 +8,7 @@ dotenv.config({ quiet: true });
 const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    PROCESS_ROLE: z.enum(['all', 'web', 'worker', 'agent']).default('all'),
     PORT: z.coerce.number().int().min(1).max(65535).default(3000),
     APP_BASE_URL: z.url().default('http://localhost:3000'),
     LOG_LEVEL: z
@@ -121,6 +122,8 @@ const envSchema = z
     MAX_SESSION_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
     IDLE_TIMEOUT_SECONDS: z.coerce.number().int().min(30).max(600).default(120),
     TRANSCRIPT_RETENTION_DAYS: z.coerce.number().int().min(1).max(365).default(30),
+    MAX_JOBS_PER_RUN: z.coerce.number().int().min(1).max(100).default(10),
+    MAX_RUN_DURATION_MS: z.coerce.number().int().min(1000).max(600000).default(240000),
     EMAIL_PROVIDER: z.enum(['disabled', 'brevo', 'smtp']).default('disabled'),
     SMTP_HOST: z.preprocess(
       (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
@@ -152,28 +155,36 @@ const envSchema = z
     ),
   })
   .superRefine((data, ctx) => {
-    if (data.NODE_ENV === 'production' && !data.MONGODB_URI) {
+    const role = data.PROCESS_ROLE || 'all';
+    const isProd = data.NODE_ENV === 'production';
+    const needsDb = role === 'all' || role === 'web' || role === 'worker';
+    const needsAuth = role === 'all' || role === 'web';
+    const needsEmbedding = role === 'all' || role === 'web' || role === 'worker';
+    const needsStorage = role === 'all' || role === 'web' || role === 'worker';
+    const needsVoiceProviders = role === 'all' || role === 'agent';
+
+    if (isProd && needsDb && !data.MONGODB_URI) {
       ctx.addIssue({
         code: 'custom',
         path: ['MONGODB_URI'],
         message: 'MONGODB_URI is required in production',
       });
     }
-    if (data.NODE_ENV === 'production' && !data.JWT_ACCESS_SECRET && !data.SESSION_SECRET) {
+    if (isProd && needsAuth && !data.JWT_ACCESS_SECRET && !data.SESSION_SECRET) {
       ctx.addIssue({
         code: 'custom',
         path: ['JWT_ACCESS_SECRET'],
         message: 'JWT_ACCESS_SECRET is required in production',
       });
     }
-    if (data.NODE_ENV === 'production' && data.EMBEDDING_PROVIDER === 'mock') {
+    if (isProd && needsEmbedding && data.EMBEDDING_PROVIDER === 'mock') {
       ctx.addIssue({
         code: 'custom',
         path: ['EMBEDDING_PROVIDER'],
         message: 'Mock embedding provider is not allowed in production',
       });
     }
-    if (data.NODE_ENV === 'production' && data.LLM_PROVIDER === 'mock') {
+    if (isProd && needsVoiceProviders && data.LLM_PROVIDER === 'mock') {
       ctx.addIssue({
         code: 'custom',
         path: ['LLM_PROVIDER'],
@@ -181,7 +192,8 @@ const envSchema = z
       });
     }
     if (
-      data.NODE_ENV === 'production' &&
+      isProd &&
+      (needsAuth || needsVoiceProviders) &&
       (data.LIVEKIT_API_KEY === 'devkey' || data.LIVEKIT_API_SECRET === 'secret')
     ) {
       ctx.addIssue({
@@ -191,7 +203,8 @@ const envSchema = z
       });
     }
     if (
-      (data.EMBEDDING_PROVIDER === 'gemini' || data.LLM_PROVIDER === 'gemini') &&
+      ((needsEmbedding && data.EMBEDDING_PROVIDER === 'gemini') ||
+        (needsVoiceProviders && data.LLM_PROVIDER === 'gemini')) &&
       !data.GEMINI_API_KEY
     ) {
       ctx.addIssue({
@@ -201,6 +214,7 @@ const envSchema = z
       });
     }
     if (
+      needsVoiceProviders &&
       (data.STT_PROVIDER === 'sarvam' || data.TTS_PROVIDER === 'sarvam') &&
       !data.SARVAM_API_KEY
     ) {
@@ -210,28 +224,28 @@ const envSchema = z
         message: 'SARVAM_API_KEY is required when Sarvam provider is selected',
       });
     }
-    if (data.NODE_ENV === 'production' && data.STT_PROVIDER === 'mock') {
+    if (isProd && needsVoiceProviders && data.STT_PROVIDER === 'mock') {
       ctx.addIssue({
         code: 'custom',
         path: ['STT_PROVIDER'],
         message: 'Mock STT provider is not allowed in production',
       });
     }
-    if (data.NODE_ENV === 'production' && data.TTS_PROVIDER === 'mock') {
+    if (isProd && needsVoiceProviders && data.TTS_PROVIDER === 'mock') {
       ctx.addIssue({
         code: 'custom',
         path: ['TTS_PROVIDER'],
         message: 'Mock TTS provider is not allowed in production',
       });
     }
-    if (data.LLM_PROVIDER === 'gemini' && !data.GEMINI_LLM_MODEL) {
+    if (needsVoiceProviders && data.LLM_PROVIDER === 'gemini' && !data.GEMINI_LLM_MODEL) {
       ctx.addIssue({
         code: 'custom',
         path: ['GEMINI_LLM_MODEL'],
         message: 'GEMINI_LLM_MODEL is required when LLM_PROVIDER is gemini',
       });
     }
-    if (data.EMAIL_PROVIDER !== 'disabled') {
+    if (needsAuth && data.EMAIL_PROVIDER !== 'disabled') {
       if (!data.SMTP_USER) {
         ctx.addIssue({
           code: 'custom',
@@ -254,14 +268,14 @@ const envSchema = z
         });
       }
     }
-    if (data.NODE_ENV === 'production' && data.STORAGE_PROVIDER !== 'cloudinary') {
+    if (isProd && needsStorage && data.STORAGE_PROVIDER !== 'cloudinary') {
       ctx.addIssue({
         code: 'custom',
         path: ['STORAGE_PROVIDER'],
         message: 'STORAGE_PROVIDER must be cloudinary in production',
       });
     }
-    if (data.STORAGE_PROVIDER === 'cloudinary') {
+    if (needsStorage && data.STORAGE_PROVIDER === 'cloudinary') {
       if (!data.CLOUDINARY_CLOUD_NAME) {
         ctx.addIssue({
           code: 'custom',
@@ -311,6 +325,7 @@ function loadConfig(sourceEnv = process.env) {
 
   return Object.freeze({
     NODE_ENV: parsed.NODE_ENV,
+    PROCESS_ROLE: parsed.PROCESS_ROLE,
     IS_TEST_RUNNER: Boolean(process.env.NODE_TEST_CONTEXT),
     PORT: parsed.PORT,
     APP_BASE_URL: parsed.APP_BASE_URL,
@@ -363,6 +378,8 @@ function loadConfig(sourceEnv = process.env) {
     MAX_SESSION_SECONDS: parsed.MAX_SESSION_SECONDS,
     IDLE_TIMEOUT_SECONDS: parsed.IDLE_TIMEOUT_SECONDS,
     TRANSCRIPT_RETENTION_DAYS: parsed.TRANSCRIPT_RETENTION_DAYS,
+    MAX_JOBS_PER_RUN: parsed.MAX_JOBS_PER_RUN,
+    MAX_RUN_DURATION_MS: parsed.MAX_RUN_DURATION_MS,
     EMAIL_PROVIDER: parsed.EMAIL_PROVIDER,
     SMTP_HOST: parsed.SMTP_HOST,
     SMTP_PORT: parsed.SMTP_PORT,
