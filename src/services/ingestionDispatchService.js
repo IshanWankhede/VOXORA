@@ -35,22 +35,39 @@ function createIngestionDispatchService(options = {}) {
   async function executeDispatch({ documentId, reason }) {
     const url = `https://api.github.com/repos/${repository}/actions/workflows/${encodeURIComponent(workflow)}/dispatches`;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    timer.unref?.();
+    let timer = null;
+    let onAbort = null;
+
+    const abortPromise = new Promise((_, reject) => {
+      onAbort = () => {
+        const err = new Error('GitHub Actions dispatch timed out');
+        err.name = 'AbortError';
+        reject(err);
+      };
+      controller.signal.addEventListener('abort', onAbort, { once: true });
+    });
+
+    timer = setTimeout(() => controller.abort(), timeoutMs);
 
     try {
-      const res = await fetchFn(url, {
-        method: 'POST',
-        headers: {
-          Accept: 'application/vnd.github+json',
-          Authorization: `Bearer ${token}`,
-          'X-GitHub-Api-Version': '2022-11-28',
-          'Content-Type': 'application/json',
-          'User-Agent': 'voxora-ingest-dispatcher',
-        },
-        body: JSON.stringify({ ref }),
-        signal: controller.signal,
-      });
+      const fetchPromise = Promise.resolve(
+        fetchFn(url, {
+          method: 'POST',
+          headers: {
+            Accept: 'application/vnd.github+json',
+            Authorization: `Bearer ${token}`,
+            'X-GitHub-Api-Version': '2022-11-28',
+            'Content-Type': 'application/json',
+            'User-Agent': 'voxora-ingest-dispatcher',
+          },
+          body: JSON.stringify({ ref }),
+          signal: controller.signal,
+        })
+      );
+      // Prevent late rejection from becoming unhandled if abortPromise wins the race.
+      fetchPromise.catch(() => {});
+
+      const res = await Promise.race([fetchPromise, abortPromise]);
 
       if (res.ok) {
         lastDispatchedAt = Date.now();
@@ -96,6 +113,9 @@ function createIngestionDispatchService(options = {}) {
       return { dispatched: false, reason: failureReason };
     } finally {
       clearTimeout(timer);
+      if (onAbort) {
+        controller.signal.removeEventListener('abort', onAbort);
+      }
     }
   }
 

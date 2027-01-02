@@ -104,26 +104,61 @@ test('ingestionDispatchService handles HTTP errors, timeouts, and coalesces dupl
   const netRes = await netSvc.dispatchIngest({ documentId: 'doc-net', reason: 'upload' });
   assert.deepEqual(netRes, { dispatched: false, reason: 'network_error' });
 
-  // Timeout via AbortError
+  // Timeout when fetch never resolves (even if it ignores signal) and signal must be aborted
+  let capturedSignal = null;
   const timeoutSvc = createIngestionDispatchService({
     token: secretToken,
     repository: 'IshanWankhede/VOXORA',
     workflow: 'ingest-worker.yml',
     ref: 'main',
     cooldownMs: 0,
-    timeoutMs: 15,
+    timeoutMs: 20,
     logger: log,
-    fetchFn: (_url, init) =>
-      new Promise((_, reject) => {
-        init.signal.addEventListener('abort', () => {
-          const err = new Error('Aborted');
-          err.name = 'AbortError';
-          reject(err);
-        });
-      }),
+    fetchFn: (_url, init) => {
+      capturedSignal = init.signal;
+      return new Promise(() => {});
+    },
   });
   const timeoutRes = await timeoutSvc.dispatchIngest({ documentId: 'doc-to', reason: 'upload' });
   assert.deepEqual(timeoutRes, { dispatched: false, reason: 'timeout' });
+  assert.equal(capturedSignal.aborted, true);
+
+  // Timer cleanup after success and failure: long timeoutMs must be cleared immediately
+  const successCleanupSvc = createIngestionDispatchService({
+    token: secretToken,
+    repository: 'IshanWankhede/VOXORA',
+    workflow: 'ingest-worker.yml',
+    ref: 'main',
+    cooldownMs: 0,
+    timeoutMs: 60_000,
+    logger: log,
+    fetchFn: async () => ({ ok: true, status: 204 }),
+  });
+  const tStart = Date.now();
+  assert.deepEqual(await successCleanupSvc.dispatchIngest({ documentId: 'doc-ok', reason: 'upload' }), {
+    dispatched: true,
+    status: 204,
+  });
+  assert.ok(Date.now() - tStart < 1000);
+
+  const failCleanupSvc = createIngestionDispatchService({
+    token: secretToken,
+    repository: 'IshanWankhede/VOXORA',
+    workflow: 'ingest-worker.yml',
+    ref: 'main',
+    cooldownMs: 0,
+    timeoutMs: 60_000,
+    logger: log,
+    fetchFn: async () => {
+      throw new Error('ECONNRESET');
+    },
+  });
+  const fStart = Date.now();
+  assert.deepEqual(await failCleanupSvc.dispatchIngest({ documentId: 'doc-fail', reason: 'upload' }), {
+    dispatched: false,
+    reason: 'network_error',
+  });
+  assert.ok(Date.now() - fStart < 1000);
 
   // Coalesce concurrent and rapid bursts into one GitHub API call
   let calls = 0;
