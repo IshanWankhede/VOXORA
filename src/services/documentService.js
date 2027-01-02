@@ -12,6 +12,7 @@ const { env } = require('../config/env');
 const { validateUploadedFile, resolveMaxBytesForExt } = require('../utils/fileSignature');
 const { createStorage } = require('../adapters/storage');
 const { invalidateUserAnalytics } = require('./cacheService');
+const { createIngestionDispatchService } = require('./ingestionDispatchService');
 
 const SORT_ALLOWLIST = Object.freeze({
   createdAt: { createdAt: 1 },
@@ -99,6 +100,7 @@ function createDocumentService(options = {}) {
       provider: options.storageProvider,
       ...(options.cloudinary || {}),
     });
+  const ingestionDispatch = options.ingestionDispatch || createIngestionDispatchService();
 
   async function ingestUpload({ userId, file }) {
     if (!file) {
@@ -144,6 +146,10 @@ function createDocumentService(options = {}) {
       }
 
       await invalidateUserAnalytics(userId);
+      ingestionDispatch.triggerInBackground({
+        documentId: String(createdDoc._id),
+        reason: 'upload',
+      });
       return toDocumentSummary(createdDoc);
     } catch (err) {
       if (fileMoved && !createdDoc) {
@@ -332,6 +338,11 @@ function createDocumentService(options = {}) {
       const normalizedPath = `${storage.getFilePath(existing.storageKey)}.txt`;
       await fs.promises.unlink(normalizedPath).catch(() => {});
     }
+
+    ingestionDispatch.triggerInBackground({
+      documentId: String(updated._id),
+      reason: 'reprocess',
+    });
 
     return toDocumentSummary(updated);
   }
@@ -551,6 +562,10 @@ function createDocumentService(options = {}) {
       }
 
       await invalidateUserAnalytics(userId);
+      ingestionDispatch.triggerInBackground({
+        documentId: String(createdDoc._id),
+        reason: 'direct_upload',
+      });
       return toDocumentSummary(createdDoc);
     } catch (err) {
       if (!createdDoc) {

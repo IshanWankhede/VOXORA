@@ -45,6 +45,20 @@ VOXORA uses **GitHub Actions** with two decoupled workflows so unverified commit
 - Pulls `arm64-latest` first; if the pull fails, `set -euo pipefail` aborts without touching running containers.
 - Compares the pulled image ID against `/opt/voxora/.current-image-id`; if changed, saves `.previous-image-id` + tags `:rollback`, runs `docker compose up -d`, and automatically restores the previous image if container startup fails.
 
+### Vercel Production Event-Driven Ingestion Dispatch
+
+When a document is persisted in MongoDB with `status: 'queued'`, the web backend triggers `.github/workflows/ingest-worker.yml` non-blockingly via `POST /repos/{owner}/{repo}/actions/workflows/{workflow}/dispatches` (retaining the `*/5 * * * *` cron schedule as a recovery fallback):
+
+1. Create a **Fine-grained Personal Access Token** in GitHub (**Settings → Developer settings → Personal access tokens → Fine-grained tokens**):
+   - **Repository access:** Only select repositories → `IshanWankhede/VOXORA`
+   - **Repository permissions:** `Actions` → **Read and write** (no other write permissions required)
+2. In **Vercel Dashboard → Project Settings → Environment Variables** (**Production** environment), configure:
+   - `GITHUB_ACTIONS_TOKEN` = `<fine-grained PAT>` (server-only; never expose to frontend)
+   - `GITHUB_REPOSITORY` = `IshanWankhede/VOXORA`
+   - `GITHUB_INGEST_WORKFLOW` = `ingest-worker.yml`
+   - `GITHUB_INGEST_REF` = `main`
+3. Redeploy Vercel Production so the new environment variables take effect, upload a document, and verify a new `workflow_dispatch` run starts automatically under **GitHub → Actions → Ingestion Worker**.
+
 ## Releasing Safely
 
 1. Open a PR to `main` and wait for **CI** (`lint`, `npm test`, `test:e2e`, `npm audit --omit=dev`) to pass.

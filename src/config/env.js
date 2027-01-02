@@ -124,6 +124,14 @@ const envSchema = z
     TRANSCRIPT_RETENTION_DAYS: z.coerce.number().int().min(1).max(365).default(30),
     MAX_JOBS_PER_RUN: z.coerce.number().int().min(1).max(100).default(10),
     MAX_RUN_DURATION_MS: z.coerce.number().int().min(1000).max(600000).default(240000),
+    GITHUB_ACTIONS_TOKEN: z.preprocess(
+      (value) =>
+        typeof value === 'string' ? (value.trim() === '' ? undefined : value.trim()) : value,
+      z.string().min(1).optional()
+    ),
+    GITHUB_REPOSITORY: z.string().trim().min(1).default('IshanWankhede/VOXORA'),
+    GITHUB_INGEST_WORKFLOW: z.string().trim().min(1).default('ingest-worker.yml'),
+    GITHUB_INGEST_REF: z.string().trim().min(1).default('main'),
     EMAIL_PROVIDER: z.enum(['disabled', 'brevo', 'smtp']).default('disabled'),
     SMTP_HOST: z.preprocess(
       (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
@@ -380,6 +388,10 @@ function loadConfig(sourceEnv = process.env) {
     TRANSCRIPT_RETENTION_DAYS: parsed.TRANSCRIPT_RETENTION_DAYS,
     MAX_JOBS_PER_RUN: parsed.MAX_JOBS_PER_RUN,
     MAX_RUN_DURATION_MS: parsed.MAX_RUN_DURATION_MS,
+    GITHUB_ACTIONS_TOKEN: parsed.GITHUB_ACTIONS_TOKEN,
+    GITHUB_REPOSITORY: parsed.GITHUB_REPOSITORY,
+    GITHUB_INGEST_WORKFLOW: parsed.GITHUB_INGEST_WORKFLOW,
+    GITHUB_INGEST_REF: parsed.GITHUB_INGEST_REF,
     EMAIL_PROVIDER: parsed.EMAIL_PROVIDER,
     SMTP_HOST: parsed.SMTP_HOST,
     SMTP_PORT: parsed.SMTP_PORT,

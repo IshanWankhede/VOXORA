@@ -68,3 +68,12 @@ All environment variables are validated at startup via Zod in [src/config/env.js
 | `EMAIL_PROVIDER` | Optional | Web | `disabled` | `disabled`, `brevo`, or `smtp` |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_SECURE` | When enabled | Web | `smtp-relay.brevo.com` / `587` / `false` | TLS SMTP relay |
 | `SMTP_USER` / `SMTP_PASS` / `EMAIL_FROM_NAME` / `EMAIL_FROM_ADDRESS` | When enabled | Web | `""` / `VOXORA` | Required when `EMAIL_PROVIDER != disabled` |
+
+## Event-Driven Ingestion Dispatch (GitHub Actions)
+
+| Variable | Required | Process | Default / Placeholder | Notes |
+|---|---|---|---|---|
+| `GITHUB_ACTIONS_TOKEN` | Prod Recommended | Web | `""` | Fine-grained GitHub PAT (`Actions: Read and write` on `IshanWankhede/VOXORA`) |
+| `GITHUB_REPOSITORY` | Optional | Web | `IshanWankhede/VOXORA` | Target `owner/repo` for workflow dispatch |
+| `GITHUB_INGEST_WORKFLOW` | Optional | Web | `ingest-worker.yml` | Workflow filename or ID |
+| `GITHUB_INGEST_REF` | Optional | Web | `main` | Branch ref passed to `workflow_dispatch` |
